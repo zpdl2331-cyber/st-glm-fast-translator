@@ -234,7 +234,7 @@ async function callConnectionProfile({
       includePreset: false,
       includeInstruct: false,
     },
-    { temperature: 0.3 }
+    { temperature: 0.2 }
   );
 
   // 일부 실리태번 버전은 스트림 제너레이터 함수를 반환함
@@ -680,6 +680,38 @@ jQuery(async () => {
     }
     ensureMessageControls(mesId);
   });
+
+  if (event_types.MORE_MESSAGES_LOADED) {
+    eventSource.on(event_types.MORE_MESSAGES_LOADED, () => {
+      setTimeout(refreshAllMessages, 50);
+    });
+  }
+
+  // 위로 스크롤해서 옛날 메시지가 DOM에 추가될 때도 자동으로 번역 버튼 달기
+  const chatEl = document.getElementById("chat");
+  if (chatEl) {
+    const observer = new MutationObserver((mutations) => {
+      for (const m of mutations) {
+        for (const node of m.addedNodes) {
+          if (!(node instanceof HTMLElement)) continue;
+          const mesEl = node.classList?.contains("mes")
+            ? node
+            : node.querySelector?.(".mes");
+          if (!mesEl) continue;
+          const mesIdAttr = mesEl.getAttribute("mesid");
+          if (mesIdAttr === null) continue;
+          const mesId = Number(mesIdAttr);
+          const msg = chat[mesId];
+          if (!msg || msg.is_user) continue;
+          if (msg.extra?.glm_translation && !msg.extra?.glm_show_original) {
+            renderMessageText(mesId, msg.extra.glm_translation, false);
+          }
+          ensureMessageControls(mesId);
+        }
+      }
+    });
+    observer.observe(chatEl, { childList: true });
+  }
 
   setTimeout(refreshAllMessages, 300);
 });
