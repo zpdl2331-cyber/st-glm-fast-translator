@@ -17,7 +17,7 @@
       <hr class="glm-ft-divider" />
 
       <div class="glm-ft-row">
-        <label for="glm_ft_profile">번역용 연결 프로필 (Connection Profile)</label>
+        <label for="glm_ft_profile">번역용 연결 프로필</label>
         <div class="glm-ft-inline">
           <select id="glm_ft_profile" class="text_pole">
             <option value="">-- 연결 프로필 선택 --</option>
@@ -32,7 +32,7 @@
           </button>
         </div>
         <div class="glm-ft-hint">
-          실리태번에 저장된 프로필(예: 일반 젬마, 딥식플 등)을 그대로 사용합니다.
+          실리태번에 저장된 프로필(예: 젬마, 딥식플 등)을 사용합니다.
         </div>
       </div>
 
@@ -42,18 +42,25 @@
         <b>속도 설정</b>
         <label class="glm-ft-checkbox">
           <input id="glm_ft_stream" type="checkbox" />
-          <span>확장 내부 스트리밍 (실리태번 메인 스트리밍 꺼도 작동)</span>
+          <span>⚡ 실시간 번역! 기다리는 지루함 ⬇️</span>
         </label>
+        <div class="glm-ft-hint">
+          확장 내부 스트리밍으로 실리태번 메인 스트리밍 설정과 무관해요.
+        </div>
+
         <label class="glm-ft-checkbox">
           <input id="glm_ft_parallel" type="checkbox" />
-          <span>장문 병렬 쪼개기 (긴 글일 때 최대 3등분 동시 번역)</span>
+          <span>🚀 병렬 쪼개기로 속도 ⬆️</span>
         </label>
+        <div class="glm-ft-hint">
+          긴 글일 때 최대 3등분으로 동시에 번역해요.
+        </div>
       </div>
 
       <hr class="glm-ft-divider" />
 
       <div class="glm-ft-row">
-        <b>한영병기 설정 (대사)</b>
+        <b>대사 한영병기</b>
         <label class="glm-ft-checkbox">
           <input id="glm_ft_bilingual" type="checkbox" />
           <span>대사 한영병기 켜기 (지문은 한글만)</span>
@@ -73,20 +80,44 @@
       <hr class="glm-ft-divider" />
 
       <div class="glm-ft-row">
-        <b>유저 인풋 번역 (한글 입력 → 영어 전송)</b>
+        <b>유저 인풋 번역</b>
         <label class="glm-ft-checkbox">
           <input id="glm_ft_input_translate" type="checkbox" />
-          <span>전송 시 내 한글 인풋을 영어로 번역해 AI에게 보내기</span>
+          <span>한글 인풋을 영어로 번역해서 보내기</span>
         </label>
-        <div id="glm_ft_input_options" class="glm-ft-inline">
+        <div id="glm_ft_input_options" class="glm-ft-row" style="margin-bottom: 2px;">
+          <label for="glm_ft_input_display" class="glm-ft-hint" style="opacity: 0.9;">
+            전송 후 어떻게 보여줄까요?
+          </label>
           <select id="glm_ft_input_display" class="text_pole">
-            <option value="en">전송 후 영문 번역본 기본 표시</option>
-            <option value="ko">전송 후 내가 쓴 한글 기본 표시</option>
+            <option value="en">영문 번역본</option>
+            <option value="ko">한글 원문</option>
           </select>
         </div>
         <div class="glm-ft-hint">
-          내 말풍선에서도 버튼으로 한글/영문을 왔다 갔다 볼 수 있습니다. (기존 번역기의 인풋 번역은 꺼주세요)
+          무엇을 선택하든 한글/영문을 왔다 갔다 하면서 볼 수 있어요.
         </div>
+      </div>
+
+      <hr class="glm-ft-divider" />
+
+      <div class="glm-ft-row">
+        <b>✨ GLM 단점은 빼고, 장점만 살리기</b>
+        <div class="glm-ft-hint">
+          GLM 특유의 생생함은 남기고, 느끼함·대시·과한 비유만 걸러줍니다.
+        </div>
+        <label class="glm-ft-checkbox">
+          <input id="glm_ft_remove_dashes" type="checkbox" />
+          <span>대시(—, –) 제거 &amp; 호흡 정리</span>
+        </label>
+        <label class="glm-ft-checkbox">
+          <input id="glm_ft_tone_down" type="checkbox" />
+          <span>느끼한 직역투·과한 비유 담백하게</span>
+        </label>
+        <label class="glm-ft-checkbox">
+          <input id="glm_ft_compress" type="checkbox" />
+          <span>지문 20% 다이어트 (대사는 그대로 유지)</span>
+        </label>
       </div>
 
       <hr class="glm-ft-divider" />
@@ -98,33 +129,15 @@
           id="glm_ft_glossary"
           class="text_pole textarea_compact"
           rows="3"
-          placeholder="Baron=바론&#10;sweetheart=자기"
+          placeholder="Baron=바론&#10;LT=중위&#10;Sweetheart=달콤한 그대여"
         ></textarea>
         <label for="glm_ft_forbidden">출력 금지어 (쉼표로 구분)</label>
         <input
           id="glm_ft_forbidden"
           type="text"
           class="text_pole"
-          placeholder="예: 달콤한 그대, 형씨, 아가씨"
+          placeholder="예: 굳은살, 포식자, 바이스"
         />
-      </div>
-
-      <hr class="glm-ft-divider" />
-
-      <div class="glm-ft-row">
-        <b>GLM 문체 교정 필터</b>
-        <label class="glm-ft-checkbox">
-          <input id="glm_ft_remove_dashes" type="checkbox" />
-          <span>대시(—, –) 제거 및 자연스러운 호흡으로 정리</span>
-        </label>
-        <label class="glm-ft-checkbox">
-          <input id="glm_ft_tone_down" type="checkbox" />
-          <span>과한 비유·느끼한 직역투 담백하게 순화</span>
-        </label>
-        <label class="glm-ft-checkbox">
-          <input id="glm_ft_compress" type="checkbox" />
-          <span>장황한 지문 20% 다이어트 (대사는 그대로 유지)</span>
-        </label>
       </div>
 
       <div class="glm-ft-row">

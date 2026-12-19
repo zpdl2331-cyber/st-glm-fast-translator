@@ -7,8 +7,15 @@
 
 .glm-ft-settings .glm-ft-inline {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   align-items: center;
+}
+
+.glm-ft-settings .glm-ft-inline .menu_button {
+  white-space: nowrap;
+  flex: 0 0 auto;
+  width: auto;
 }
 
 .glm-ft-settings .glm-ft-inline input,
