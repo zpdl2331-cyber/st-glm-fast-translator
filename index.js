@@ -1542,6 +1542,28 @@ jQuery(async () => {
     ensureMessageControls(mesId);
   });
 
+  if (event_types.MESSAGE_SWIPED) {
+    eventSource.on(event_types.MESSAGE_SWIPED, (mesId) => {
+      setTimeout(() => {
+        const msg = chat[mesId];
+        if (!msg || msg.is_user) return;
+        if (msg.extra?.glm_source_text !== msg.mes) {
+          if (msg.extra) {
+            delete msg.extra.glm_translation;
+            delete msg.extra.glm_show_original;
+            delete msg.extra.glm_source_text;
+          }
+          const settings = getSettings();
+          if (settings.enabled && settings.autoTranslate) {
+            translateMessage(mesId, true);
+          } else {
+            ensureMessageControls(mesId);
+          }
+        }
+      }, 60);
+    });
+  }
+
   if (event_types.MORE_MESSAGES_LOADED) {
     eventSource.on(event_types.MORE_MESSAGES_LOADED, () => {
       setTimeout(refreshAllMessages, 50);
