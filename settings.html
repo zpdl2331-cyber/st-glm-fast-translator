@@ -11,7 +11,6 @@
           <label class="glm-ft-toggle-item">
             <div class="glm-ft-toggle-text">
               <span class="glm-ft-toggle-label">확장 켜기</span>
-              <span class="glm-ft-hint">번역기 전체 기능을 켜고 끕니다</span>
             </div>
             <span class="glm-ft-switch">
               <input id="glm_ft_enabled" type="checkbox" />
@@ -22,7 +21,6 @@
           <label class="glm-ft-toggle-item">
             <div class="glm-ft-toggle-text">
               <span class="glm-ft-toggle-label">새 답장 자동 번역</span>
-              <span class="glm-ft-hint">AI가 답장을 보내면 바로 번역해요</span>
             </div>
             <span class="glm-ft-switch">
               <input id="glm_ft_auto" type="checkbox" />
@@ -33,7 +31,6 @@
           <label class="glm-ft-toggle-item">
             <div class="glm-ft-toggle-text">
               <span class="glm-ft-toggle-label">🪄 요술봉 메뉴에 바로가기</span>
-              <span class="glm-ft-hint">채팅창 아래 요술봉에서도 설정을 바로 열어요</span>
             </div>
             <span class="glm-ft-switch">
               <input id="glm_ft_wand_menu" type="checkbox" />
@@ -44,7 +41,6 @@
           <label class="glm-ft-toggle-item">
             <div class="glm-ft-toggle-text">
               <span class="glm-ft-toggle-label">🔔 번역 완료 알림음</span>
-              <span class="glm-ft-hint">번역이 끝나면 짧은 차임벨 소리로 알려줘요</span>
             </div>
             <span class="glm-ft-switch">
               <input id="glm_ft_sound" type="checkbox" />
@@ -55,7 +51,7 @@
           <label class="glm-ft-toggle-item">
             <div class="glm-ft-toggle-text">
               <span class="glm-ft-toggle-label">💎 플로팅 아이콘 띄우기</span>
-              <span class="glm-ft-hint">화면에 떠 있는 💎을 옮겨두고 톡 눌러 바로 열어요</span>
+              <span class="glm-ft-hint">드래그해서 원하는 위치에 고정</span>
             </div>
             <span class="glm-ft-switch">
               <input id="glm_ft_fab" type="checkbox" />
@@ -83,22 +79,19 @@
                 🔄
               </button>
             </div>
-            <div class="glm-ft-hint">
-              실리태번에 저장된 프로필(예: 젬마, 딥식플 등)을 사용합니다.
-            </div>
           </div>
         </div>
 
         <!-- 3. 속도 & 보기 카드 -->
         <div class="glm-ft-card">
           <div class="glm-ft-card-title">
-            <span>🚀 속도 &amp; 보기 방식</span>
+            <span>🚀 속도 &amp; 보기</span>
           </div>
 
           <label class="glm-ft-toggle-item">
             <div class="glm-ft-toggle-text">
-              <span class="glm-ft-toggle-label">⚡ 실시간 번역! 기다리는 지루함 ⬇️</span>
-              <span class="glm-ft-hint">확장 자체 스트리밍이라 메인 스트리밍 꺼도 작동해요</span>
+              <span class="glm-ft-toggle-label">⚡ 실시간 스트리밍 번역</span>
+              <span class="glm-ft-hint">메인 스트리밍 꺼도 작동</span>
             </div>
             <span class="glm-ft-switch">
               <input id="glm_ft_stream" type="checkbox" />
@@ -108,8 +101,8 @@
 
           <label class="glm-ft-toggle-item">
             <div class="glm-ft-toggle-text">
-              <span class="glm-ft-toggle-label">🚀 병렬 쪼개기로 속도 ⬆️</span>
-              <span class="glm-ft-hint">긴 글을 최대 3등분 동시 번역해 속도가 2배 빨라져요 (복잡한 장면에선 드물게 문단 말투가 살짝 다를 수 있어요)</span>
+              <span class="glm-ft-toggle-label">🚀 장문 병렬 쪼개기</span>
+              <span class="glm-ft-hint">최대 3등분 동시 번역 · 속도 2배 (드물게 말투 차이)</span>
             </div>
             <span class="glm-ft-switch">
               <input id="glm_ft_parallel" type="checkbox" />
@@ -120,7 +113,7 @@
           <label class="glm-ft-toggle-item">
             <div class="glm-ft-toggle-text">
               <span class="glm-ft-toggle-label">💬 대사 한영병기</span>
-              <span class="glm-ft-hint">지문은 한글만, 대사는 영어+한글 같이 보여줘요</span>
+              <span class="glm-ft-hint">지문은 한글만 · 대사만 한영 같이</span>
             </div>
             <span class="glm-ft-switch">
               <input id="glm_ft_bilingual" type="checkbox" />
@@ -143,7 +136,6 @@
           <label class="glm-ft-toggle-item">
             <div class="glm-ft-toggle-text">
               <span class="glm-ft-toggle-label">✍️ 한글 인풋 영어로 보내기</span>
-              <span class="glm-ft-hint">토큰도 아끼고 AI가 내 의도를 더 잘 알아들어요</span>
             </div>
             <span class="glm-ft-switch">
               <input id="glm_ft_input_translate" type="checkbox" />
@@ -151,16 +143,10 @@
             </span>
           </label>
           <div id="glm_ft_input_options" class="glm-ft-subbox">
-            <label for="glm_ft_input_display" class="glm-ft-hint" style="opacity: 0.9;">
-              전송 후 어떻게 보여줄까요?
-            </label>
             <select id="glm_ft_input_display" class="text_pole">
-              <option value="en">영문 번역본</option>
-              <option value="ko">한글 원문</option>
+              <option value="en">전송 후 영문 번역본 보기</option>
+              <option value="ko">전송 후 한글 원문 보기</option>
             </select>
-            <div class="glm-ft-hint">
-              무엇을 선택하든 한글/영문을 왔다 갔다 하면서 볼 수 있어요.
-            </div>
           </div>
         </div>
 
@@ -174,7 +160,7 @@
           <label class="glm-ft-toggle-item">
             <div class="glm-ft-toggle-text">
               <span class="glm-ft-toggle-label">GLM 단점 자동 보정 (추천)</span>
-              <span class="glm-ft-hint">대시(—, –) 제거 + 느끼한 직역투·과한 비유 순화</span>
+              <span class="glm-ft-hint">대시(—) 제거 · 느끼한 직역투·비유 순화</span>
             </div>
             <span class="glm-ft-switch">
               <input id="glm_ft_glm_filter" type="checkbox" />
@@ -185,7 +171,7 @@
           <label class="glm-ft-toggle-item">
             <div class="glm-ft-toggle-text">
               <span class="glm-ft-toggle-label">✂️ 지문 20% 다이어트</span>
-              <span class="glm-ft-hint">대사는 유지하고 긴 속마음 묘사만 가볍게 줄여요</span>
+              <span class="glm-ft-hint">대사는 유지 · 긴 속마음만 줄이기</span>
             </div>
             <span class="glm-ft-switch">
               <input id="glm_ft_compress" type="checkbox" />
@@ -232,8 +218,8 @@
 
             <label class="glm-ft-toggle-item" style="margin-top: 4px;">
               <div class="glm-ft-toggle-text">
-                <span class="glm-ft-toggle-label">📜 나만의 번역 프롬프트 직접 쓰기</span>
-                <span class="glm-ft-hint">켜면 기본 번역 규칙 대신 아래 프롬프트만 사용해요</span>
+                <span class="glm-ft-toggle-label">📜 나만의 프롬프트 직접 쓰기</span>
+                <span class="glm-ft-hint">기본 규칙 대신 내 프롬프트만 사용</span>
               </div>
               <span class="glm-ft-switch">
                 <input id="glm_ft_use_custom_prompt" type="checkbox" />
@@ -263,7 +249,7 @@
           </div>
           <div id="glm_ft_status" class="glm-ft-hint" style="margin-top: 4px;"></div>
           <div class="glm-ft-hint" style="margin-top: 2px;">
-            ※ 업데이트 시 새 버전이 있으면 화면이 자동으로 새로고침돼요.
+            ※ 업데이트 시 새 버전이 있으면 자동 새로고침돼요.
           </div>
         </div>
       </div>
