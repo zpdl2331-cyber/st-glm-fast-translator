@@ -21,9 +21,11 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 0.88em;
-  font-weight: 700;
-  margin-bottom: 5px;
+  font-size: 0.96em;
+  font-weight: 800;
+  padding-bottom: 5px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--SmartThemeBorderColor, rgba(128, 128, 128, 0.18));
   gap: 6px;
 }
 
@@ -91,7 +93,7 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
-  padding: 3px 0;
+  padding: 3px 0 3px 2px;
   cursor: pointer;
 }
 
@@ -104,8 +106,8 @@
 }
 
 .glm-ft-toggle-label {
-  font-size: 0.86em;
-  font-weight: 600;
+  font-size: 0.85em;
+  font-weight: 500;
   line-height: 1.25;
 }
 
@@ -176,8 +178,9 @@
 
 .glm-ft-field-label {
   font-size: 0.84em;
-  font-weight: 600;
+  font-weight: 500;
   margin-top: 4px;
+  padding-left: 2px;
 }
 
 .glm-ft-settings textarea.textarea_compact {
