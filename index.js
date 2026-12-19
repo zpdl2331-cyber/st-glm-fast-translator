@@ -417,7 +417,7 @@ function getMessageElement(mesId) {
   return document.querySelector(`#chat .mes[mesid="${mesId}"]`);
 }
 
-function renderMessageText(mesId, rawText, isStreaming = false) {
+function renderMessageText(mesId, rawText, _isStreaming = false) {
   const mesEl = getMessageElement(mesId);
   if (!mesEl) return;
 
@@ -425,20 +425,15 @@ function renderMessageText(mesId, rawText, isStreaming = false) {
   if (!textEl) return;
 
   const msg = chat[mesId];
-  if (isStreaming) {
-    textEl.textContent = rawText;
-    textEl.style.whiteSpace = "pre-wrap";
-  } else {
-    textEl.style.whiteSpace = "";
-    const formatted = messageFormatting(
-      rawText,
-      msg?.name || "",
-      Boolean(msg?.is_system),
-      Boolean(msg?.is_user),
-      mesId
-    );
-    textEl.innerHTML = formatted;
-  }
+  textEl.style.whiteSpace = "";
+  const formatted = messageFormatting(
+    rawText,
+    msg?.name || "",
+    Boolean(msg?.is_system),
+    Boolean(msg?.is_user),
+    mesId
+  );
+  textEl.innerHTML = formatted;
 }
 
 function ensureMessageControls(mesId) {
@@ -565,7 +560,7 @@ async function translateMessage(mesId, force = false) {
 
   const scheduleRender = (forceNow = false) => {
     const now = performance.now();
-    if (!forceNow && now - lastRenderTime < 60) return;
+    if (!forceNow && now - lastRenderTime < 120) return;
     lastRenderTime = now;
     const combined = restoreInfoBlocks(results.filter(Boolean).join("\n\n"), infoBlocks);
     if (combined) {
@@ -853,7 +848,6 @@ async function loadSettingsUI() {
   bindCheckbox("glm_ft_parallel", "parallel");
   bindCheckbox("glm_ft_bilingual", "bilingualDialogue");
   bindCheckbox("glm_ft_input_translate", "translateUserInput");
-  bindCheckbox("glm_ft_protect_info", "protectInfoBlocks");
   bindCheckbox("glm_ft_remove_dashes", "removeDashes");
   bindCheckbox("glm_ft_tone_down", "toneDownMetaphors");
   bindCheckbox("glm_ft_compress", "compressNarration");
@@ -903,14 +897,6 @@ async function loadSettingsUI() {
   };
   syncBilingualUI();
   bilingualToggle?.addEventListener("change", syncBilingualUI);
-
-  const ignoreTagsEl = document.getElementById("glm_ft_ignore_tags");
-  if (ignoreTagsEl) {
-    ignoreTagsEl.value = settings.ignoreTags || "";
-    ignoreTagsEl.addEventListener("input", () =>
-      updateSetting("ignoreTags", ignoreTagsEl.value.trim())
-    );
-  }
 
   const customRuleEl = document.getElementById("glm_ft_custom_rule");
   if (customRuleEl) {
