@@ -205,20 +205,24 @@
 /* 요술봉 빠른 설정 팝업 모달 */
 .glm-ft-modal-overlay {
   position: fixed;
-  inset: 0;
-  z-index: 9999;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 99999;
   background: rgba(0, 0, 0, 0.55);
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
-  padding: 16px;
+  padding: 44px 12px 16px 12px;
+  overflow-y: auto;
 }
 
 .glm-ft-modal {
   width: 100%;
   max-width: 460px;
-  max-height: 80vh;
-  max-height: 80dvh;
+  max-height: calc(100vh - 64px);
+  max-height: calc(100dvh - 64px);
   display: flex;
   flex-direction: column;
   border-radius: 12px;
