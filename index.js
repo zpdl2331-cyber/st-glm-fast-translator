@@ -556,6 +556,7 @@ async function translateMessage(mesId, force = false) {
   const chunks = settings.parallel ? splitIntoChunks(preprocessed, 3) : [preprocessed];
 
   let lastRenderTime = 0;
+  let hasScrolledToTop = false;
   const results = new Array(chunks.length).fill("");
 
   const scheduleRender = (forceNow = false) => {
@@ -564,6 +565,14 @@ async function translateMessage(mesId, force = false) {
     lastRenderTime = now;
     const combined = restoreInfoBlocks(results.filter(Boolean).join("\n\n"), infoBlocks);
     if (combined) {
+      if (!hasScrolledToTop && mesEl) {
+        hasScrolledToTop = true;
+        const chatEl = document.getElementById("chat");
+        const chatTop = chatEl ? chatEl.getBoundingClientRect().top : 0;
+        if (mesEl.getBoundingClientRect().top < chatTop + 10) {
+          mesEl.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      }
       renderMessageText(mesId, combined, true);
     }
   };
