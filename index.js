@@ -459,6 +459,17 @@ async function callConnectionProfile({
   return content;
 }
 
+function isMissingBilingual(sourceChunk, translatedChunk, settings) {
+  if (!settings.bilingualDialogue || !translatedChunk) return false;
+  // 원문에 실제 대사("...")가 없으면 검사 생략
+  if (!/"[^"\n]{2,}"/.test(sourceChunk)) return false;
+  const hasBracket =
+    settings.bilingualBracket === "round"
+      ? /\([^)\n]+\)/.test(translatedChunk)
+      : /\[[^\]\n]+\]/.test(translatedChunk);
+  return !hasBracket;
+}
+
 function getMessageElement(mesId) {
   return document.querySelector(`#chat .mes[mesid="${mesId}"]`);
 }
@@ -690,14 +701,30 @@ async function translateMessage(mesId, force = false) {
           scheduleRender(false);
         },
       });
-      results[0] = finalText;
+      if (isMissingBilingual(chunks[0], finalText, settings) && !controller.signal.aborted) {
+        const retried = await callConnectionProfile({
+          profileId: settings.profileId,
+          systemPrompt,
+          userText: chunks[0],
+          stream: false,
+          signal: controller.signal,
+          temperature: temp,
+        });
+        if (retried && !isMissingBilingual(chunks[0], retried, settings)) {
+          results[0] = retried;
+        } else {
+          results[0] = finalText;
+        }
+      } else {
+        results[0] = finalText;
+      }
       chunkDone[0] = true;
     } else {
       await Promise.all(
-        chunks.map((chunk, idx) => {
+        chunks.map(async (chunk, idx) => {
           const prevContext = idx > 0 ? getTailContext(chunks[idx - 1]) : "";
           const systemPrompt = buildSystemPrompt(settings, prevContext);
-          return callConnectionProfile({
+          let doneText = await callConnectionProfile({
             profileId: settings.profileId,
             systemPrompt,
             userText: chunk,
@@ -708,11 +735,25 @@ async function translateMessage(mesId, force = false) {
               results[idx] = partial;
               scheduleRender(false);
             },
-          }).then((doneText) => {
-            results[idx] = doneText;
-            chunkDone[idx] = true;
-            scheduleRender(true);
           });
+
+          if (isMissingBilingual(chunk, doneText, settings) && !controller.signal.aborted) {
+            const retried = await callConnectionProfile({
+              profileId: settings.profileId,
+              systemPrompt,
+              userText: chunk,
+              stream: false,
+              signal: controller.signal,
+              temperature: temp,
+            });
+            if (retried && !isMissingBilingual(chunk, retried, settings)) {
+              doneText = retried;
+            }
+          }
+
+          results[idx] = doneText;
+          chunkDone[idx] = true;
+          scheduleRender(true);
         })
       );
     }
