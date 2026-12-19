@@ -220,7 +220,7 @@ function buildSystemPrompt(settings, previousContext = "") {
     rules.push(
       "Translate the English roleplay/novel text into natural, modern, fluent Korean.",
       "Write like a skilled Korean novelist. Never translate English verbs or adjectives word-for-word when they sound awkward in Korean; choose vivid, natural Korean expressions that fit the scene.",
-      "For dialogue, use natural everyday spoken Korean (구어체). NEVER use stiff/archaic translation endings like '~더군', '~보군', '~않겠어', '~하네', '~로군' unless the character is explicitly elderly or historical.",
+      "For dialogue, use natural everyday spoken Korean (구어체). NEVER use stiff/archaic translation endings like '~더군', '~보군', '~거군', '~않겠어', '~하네', '~로군' unless the character is explicitly elderly or historical.",
       "Keep speech levels (반말/존댓말) consistent within the response, and preserve Markdown formatting (*italics*, quotes, line breaks).",
       "Output ONLY the Korean translation. Never add explanations, notes, or English text outside dialogue. NEVER invent or insert new narration, actions, or dialogue that do not exist in the source text."
     );
@@ -245,23 +245,6 @@ function buildSystemPrompt(settings, previousContext = "") {
     }
   }
 
-  if (settings.bilingualDialogue) {
-    const openB = settings.bilingualBracket === "round" ? "(" : "[";
-    const closeB = settings.bilingualBracket === "round" ? ")" : "]";
-    const example =
-      settings.bilingualOrder === "ko_first"
-        ? `"너 안 못생겼어. 평범하지도 않고. ${openB}You're not ugly. You're not plain.${closeB}"`
-        : `"You're not ugly. You're not plain. ${openB}너 안 못생겼어. 평범하지도 않고.${closeB}"`;
-    const orderDesc =
-      settings.bilingualOrder === "ko_first"
-        ? `the ENTIRE Korean translation of that quote first, followed by the ENTIRE exact original English speech in ${openB}...${closeB}`
-        : `the ENTIRE exact original English speech inside that quote first, followed by its ENTIRE Korean translation in ${openB}...${closeB}`;
-
-    rules.push(
-      `BILINGUAL DIALOGUE MODE: Keep narration (outside quotes) in Korean only. For each pair of quotation marks ("..."), keep ${orderDesc} inside the quotes. NEVER split or interleave translations sentence-by-sentence inside one quote. Example: ${example}`
-    );
-  }
-
   if (settings.protectInfoBlocks) {
     rules.push(
       "Preserve any __GLM_INFOBLOCK_N__ placeholder tokens EXACTLY as-is. If structured status/info blocks (like [[...]], <...>, or JSON) are present, keep all tag names, brackets, JSON keys, and existing Korean text exact, and translate ONLY English text values into concise Korean (do NOT apply bilingual dialogue formatting inside info blocks)."
@@ -283,6 +266,23 @@ function buildSystemPrompt(settings, previousContext = "") {
   if (previousContext) {
     rules.push(
       `[Context from immediately preceding paragraph for tone/pronoun continuity ONLY - DO NOT translate this context]:\n"""${previousContext}"""`
+    );
+  }
+
+  if (settings.bilingualDialogue) {
+    const openB = settings.bilingualBracket === "round" ? "(" : "[";
+    const closeB = settings.bilingualBracket === "round" ? ")" : "]";
+    const example =
+      settings.bilingualOrder === "ko_first"
+        ? `"너 안 못생겼어. 평범하지도 않고. ${openB}You're not ugly. You're not plain.${closeB}"`
+        : `"You're not ugly. You're not plain. ${openB}너 안 못생겼어. 평범하지도 않고.${closeB}"`;
+    const orderDesc =
+      settings.bilingualOrder === "ko_first"
+        ? `the ENTIRE Korean translation of that quote first, followed by the ENTIRE exact original English speech in ${openB}...${closeB}`
+        : `the ENTIRE exact original English speech inside that quote first, followed by its ENTIRE Korean translation in ${openB}...${closeB}`;
+
+    rules.push(
+      `CRITICAL BILINGUAL DIALOGUE MODE (DO NOT SKIP ANY QUOTE): Keep narration (outside quotes) in Korean only. For EVERY pair of quotation marks ("..."), keep ${orderDesc} inside the quotes. NEVER split or interleave translations sentence-by-sentence inside one quote, and NEVER output Korean-only dialogue. Example: ${example}`
     );
   }
 
@@ -1005,6 +1005,19 @@ async function openSettingsModal() {
   const holder = document.createElement("div");
   holder.style.textAlign = "left";
   holder.appendChild(cardsWrap);
+
+  setTimeout(() => {
+    const dialog = holder.closest("dialog.popup");
+    if (dialog) {
+      dialog.addEventListener("click", (e) => {
+        if (e.target === dialog) {
+          const okBtn = dialog.querySelector(".popup-button-ok");
+          if (okBtn) okBtn.click();
+          else dialog.close();
+        }
+      });
+    }
+  }, 0);
 
   try {
     await callGenericPopup(holder, POPUP_TYPE.TEXT, "", {
