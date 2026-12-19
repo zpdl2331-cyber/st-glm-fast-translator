@@ -594,9 +594,13 @@ async function translateMessage(mesId, force = false) {
       if (!hasScrolledToTop && mesEl) {
         hasScrolledToTop = true;
         const chatEl = document.getElementById("chat");
-        const chatTop = chatEl ? chatEl.getBoundingClientRect().top : 0;
-        if (mesEl.getBoundingClientRect().top < chatTop + 10) {
-          mesEl.scrollIntoView({ behavior: "smooth", block: "start" });
+        if (chatEl) {
+          const chatRect = chatEl.getBoundingClientRect();
+          const mesRect = mesEl.getBoundingClientRect();
+          if (mesRect.top < chatRect.top + 10) {
+            const targetTop = chatEl.scrollTop + (mesRect.top - chatRect.top) - 8;
+            chatEl.scrollTo({ top: Math.max(0, targetTop), behavior: "smooth" });
+          }
         }
       }
       renderMessageText(mesId, combined, true);
