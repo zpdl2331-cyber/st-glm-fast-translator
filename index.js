@@ -24,8 +24,7 @@ const DEFAULT_SETTINGS = {
   forbiddenWords: "",
   protectInfoBlocks: true,
   ignoreTags: "",
-  removeDashes: true,
-  toneDownMetaphors: true,
+  glmFilter: true,
   compressNarration: false,
   customRule: "",
 };
@@ -152,7 +151,7 @@ function cleanDashesInSegment(segment) {
 }
 
 function preprocessGlmText(text, settings) {
-  if (!text || !settings.removeDashes) return text;
+  if (!text || !settings.glmFilter) return text;
 
   // 한영병기 모드일 때는 큰따옴표("...") 안의 영어 원문 대시는 그대로 보존하고 지문만 정리
   if (settings.bilingualDialogue) {
@@ -200,13 +199,10 @@ function buildSystemPrompt(settings, previousContext = "") {
     );
   }
 
-  if (settings.removeDashes) {
+  if (settings.glmFilter) {
     rules.push(
       "NEVER use em-dashes (—) or en-dashes (–) in Korean text. Use natural Korean commas, periods, or '...' for interrupted speech. If an English sentence cuts off mid-clause (e.g. 'make me —'), phrase it smoothly so '...' lands naturally at the END of the Korean clause without leaving an awkward blank in the middle."
     );
-  }
-
-  if (settings.toneDownMetaphors) {
     rules.push(
       "Do NOT translate English idioms, quirky metaphors, or roundabout sentences literally (e.g., avoid awkward literal phrases like 'doing that thing streets do' or 'listed terms and conditions'). Rewrite them into clear, natural Korean meaning so a Korean reader understands instantly without effort."
     );
@@ -888,8 +884,7 @@ async function loadSettingsUI() {
   bindCheckbox("glm_ft_parallel", "parallel");
   bindCheckbox("glm_ft_bilingual", "bilingualDialogue");
   bindCheckbox("glm_ft_input_translate", "translateUserInput");
-  bindCheckbox("glm_ft_remove_dashes", "removeDashes");
-  bindCheckbox("glm_ft_tone_down", "toneDownMetaphors");
+  bindCheckbox("glm_ft_glm_filter", "glmFilter");
   bindCheckbox("glm_ft_compress", "compressNarration");
 
   const bindSelect = (id, key) => {
