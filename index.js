@@ -594,7 +594,7 @@ async function translateMessage(mesId, force = false) {
       if (!hasScrolledToTop && mesEl) {
         hasScrolledToTop = true;
         const chatEl = document.getElementById("chat");
-        if (chatEl) {
+        if (chatEl && chatEl.scrollHeight > chatEl.clientHeight + 5) {
           const chatRect = chatEl.getBoundingClientRect();
           const mesRect = mesEl.getBoundingClientRect();
           if (mesRect.top < chatRect.top + 10) {
@@ -602,6 +602,7 @@ async function translateMessage(mesId, force = false) {
             chatEl.scrollTo({ top: Math.max(0, targetTop), behavior: "smooth" });
           }
         }
+        if (window.scrollY > 0) window.scrollTo(0, 0);
       }
       renderMessageText(mesId, combined, true);
     }
@@ -678,6 +679,7 @@ async function translateMessage(mesId, force = false) {
       textEl.style.minHeight = "";
       textEl.classList.remove("glm-ft-streaming-lock");
     }
+    if (window.scrollY > 0) window.scrollTo(0, 0);
     activeControllers.delete(mesId);
     ensureMessageControls(mesId);
   }
@@ -935,6 +937,7 @@ function closeSettingsModal() {
     drawerContent.appendChild(cardsWrap);
   }
   overlay?.remove();
+  if (window.scrollY > 0) window.scrollTo(0, 0);
 }
 
 function openSettingsModal() {
