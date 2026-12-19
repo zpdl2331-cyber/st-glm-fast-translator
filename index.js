@@ -1624,7 +1624,13 @@ jQuery(async () => {
             }
             continue;
           }
-          clearStaleTranslationIfNeeded(msg);
+          if (clearStaleTranslationIfNeeded(msg)) {
+            const settings = getSettings();
+            if (settings.enabled && settings.autoTranslate) {
+              translateMessage(mesId, true);
+              continue;
+            }
+          }
           if (hasValidCachedTranslation(msg) && !msg.extra?.glm_show_original) {
             renderMessageText(mesId, msg.extra.glm_translation, false);
           }
