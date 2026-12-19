@@ -951,7 +951,12 @@ function refreshAllMessages() {
 /**
  * 실리태번 generate_interceptor: 유저 한글 인풋을 AI 전송 직전에 영어로 번역
  */
-window.glmFtInterceptor = async function (chatArray, _contextSize, _abort, type) {
+globalThis.glmFtInterceptor = window.glmFtInterceptor = async function (
+  chatArray,
+  _contextSize,
+  _abort,
+  type
+) {
   const settings = getSettings();
   if (!settings.enabled || !settings.translateUserInput || !settings.profileId) return;
   if (type === "quiet" || type === "impersonate") return;
@@ -968,7 +973,14 @@ window.glmFtInterceptor = async function (chatArray, _contextSize, _abort, type)
   if (!lastMsg.extra) lastMsg.extra = {};
   lastMsg.extra.glm_user_original = originalKo;
 
-  const mesEl = getMessageElement(lastIdx);
+  // 실제 화면/저장용 chat 배열의 마지막 유저 메시지도 함께 동기화
+  const liveIdx = Array.isArray(chat) ? chat.length - 1 : -1;
+  const liveMsg = liveIdx >= 0 && chat[liveIdx]?.is_user ? chat[liveIdx] : null;
+  if (liveMsg && !liveMsg.extra) liveMsg.extra = {};
+  if (liveMsg) liveMsg.extra.glm_user_original = originalKo;
+
+  const targetDomIdx = liveMsg ? liveIdx : lastIdx;
+  const mesEl = getMessageElement(targetDomIdx);
   const textEl = mesEl?.querySelector(".mes_text");
   let bar = mesEl?.querySelector(".glm-ft-msg-bar");
   if (textEl && !bar) {
@@ -991,22 +1003,30 @@ window.glmFtInterceptor = async function (chatArray, _contextSize, _abort, type)
 
     const cleanEn = String(translatedEn || "").trim();
     if (cleanEn) {
+      const showOriginal = settings.inputDisplayMode === "ko";
       lastMsg.mes = cleanEn;
       lastMsg.extra.glm_user_translated = true;
-      lastMsg.extra.glm_user_show_original = settings.inputDisplayMode === "ko";
+      lastMsg.extra.glm_user_show_original = showOriginal;
 
-      const textToShow = lastMsg.extra.glm_user_show_original ? originalKo : cleanEn;
-      renderMessageText(lastIdx, textToShow, false);
-      ensureUserMessageControls(lastIdx);
+      if (liveMsg && liveMsg !== lastMsg) {
+        liveMsg.mes = cleanEn;
+        liveMsg.extra.glm_user_translated = true;
+        liveMsg.extra.glm_user_show_original = showOriginal;
+      }
+
+      const textToShow = showOriginal ? originalKo : cleanEn;
+      renderMessageText(targetDomIdx, textToShow, false);
+      ensureUserMessageControls(targetDomIdx);
       getContext().saveChat?.();
     } else {
-      ensureUserMessageControls(lastIdx);
+      toastr?.warning?.("유저 인풋 번역 결과가 비어 있습니다.", "💎 베녜 번역기");
+      ensureUserMessageControls(targetDomIdx);
     }
   } catch (err) {
     console.error("[GLM Fast Translator] User input translation failed:", err);
     toastr?.error?.(
       err.message || "유저 인풋 번역 중 오류가 발생했습니다.",
-      "GLM Fast Translator"
+      "💎 베녜 번역기"
     );
     if (bar) bar.innerHTML = "";
   }
