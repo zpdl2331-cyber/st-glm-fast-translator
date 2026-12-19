@@ -281,8 +281,13 @@ function buildSystemPrompt(settings, previousContext = "") {
         ? `the ENTIRE Korean translation of that quote first, followed by the ENTIRE exact original English speech in ${openB}...${closeB}`
         : `the ENTIRE exact original English speech inside that quote first, followed by its ENTIRE Korean translation in ${openB}...${closeB}`;
 
+    const badExample =
+      settings.bilingualOrder === "ko_first"
+        ? `"You're not ugly. ${openB}너 안 못생겼어.${closeB}"`
+        : `"너 안 못생겼어. ${openB}You're not ugly.${closeB}"`;
+
     rules.push(
-      `CRITICAL BILINGUAL DIALOGUE MODE (DO NOT SKIP ANY QUOTE): Keep narration (outside quotes) in Korean only. For EVERY pair of quotation marks ("..."), keep ${orderDesc} inside the quotes. NEVER split or interleave translations sentence-by-sentence inside one quote, and NEVER output Korean-only dialogue. Example: ${example}`
+      `CRITICAL BILINGUAL DIALOGUE MODE (DO NOT SKIP ANY QUOTE): Keep narration (outside quotes) in Korean only. For EVERY pair of quotation marks ("..."), keep ${orderDesc} inside the quotes. NEVER split or interleave translations sentence-by-sentence inside one quote, NEVER output Korean-only dialogue, and NEVER reverse the order like ${badExample}. Correct example: ${example}`
     );
   }
 
