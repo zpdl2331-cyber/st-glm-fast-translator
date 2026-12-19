@@ -622,16 +622,22 @@ async function openTranslationEditor(mesId) {
   wrap.style.gap = "8px";
 
   const quickRow = document.createElement("div");
-  quickRow.className = "glm-ft-inline";
+  quickRow.style.display = "flex";
+  quickRow.style.gap = "6px";
+  quickRow.style.alignItems = "center";
 
   const findInput = document.createElement("input");
   findInput.type = "text";
   findInput.className = "text_pole";
+  findInput.style.flex = "1";
+  findInput.style.minWidth = "0";
   findInput.placeholder = "찾을 단어";
 
   const replaceInput = document.createElement("input");
   replaceInput.type = "text";
   replaceInput.className = "text_pole";
+  replaceInput.style.flex = "1";
+  replaceInput.style.minWidth = "0";
   replaceInput.placeholder = "바꿀 단어";
 
   const replaceBtn = document.createElement("button");
@@ -639,6 +645,8 @@ async function openTranslationEditor(mesId) {
   replaceBtn.className = "menu_button";
   replaceBtn.textContent = "바꾸기";
   replaceBtn.style.whiteSpace = "nowrap";
+  replaceBtn.style.flex = "0 0 auto";
+  replaceBtn.style.width = "auto";
 
   quickRow.appendChild(findInput);
   quickRow.appendChild(replaceInput);
@@ -646,8 +654,9 @@ async function openTranslationEditor(mesId) {
 
   const textarea = document.createElement("textarea");
   textarea.className = "text_pole";
-  textarea.rows = 12;
+  textarea.rows = 10;
   textarea.style.width = "100%";
+  textarea.style.maxHeight = "50vh";
   textarea.style.lineHeight = "1.5";
   textarea.value = msg.extra.glm_translation;
 
@@ -664,7 +673,7 @@ async function openTranslationEditor(mesId) {
 
   const confirmed = await callGenericPopup(wrap, POPUP_TYPE.CONFIRM, "", {
     wide: true,
-    large: true,
+    allowVerticalScrolling: true,
     okButton: "저장",
     cancelButton: "취소",
   });
