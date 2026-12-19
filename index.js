@@ -1149,7 +1149,7 @@ function syncWandMenuButton() {
 
 async function loadSettingsUI() {
   const settingsUrl = new URL("./settings.html", import.meta.url);
-  const html = await fetch(settingsUrl).then((r) => r.text());
+  const html = await fetch(settingsUrl, { cache: "no-store" }).then((r) => r.text());
 
   const container =
     document.getElementById("extensions_settings2") ||

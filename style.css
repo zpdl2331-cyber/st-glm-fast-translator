@@ -108,8 +108,13 @@
 
 .glm-ft-switch input {
   opacity: 0;
-  width: 0;
-  height: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  cursor: pointer;
   position: absolute;
 }
 
