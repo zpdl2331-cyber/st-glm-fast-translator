@@ -14,6 +14,7 @@ const DEFAULT_SETTINGS = {
   enabled: true,
   autoTranslate: true,
   showInWandMenu: true,
+  soundOnComplete: false,
   profileId: "",
   stream: true,
   parallel: false,
@@ -34,6 +35,43 @@ const DEFAULT_SETTINGS = {
 };
 
 const activeControllers = new Map();
+
+let sharedAudioCtx = null;
+
+function playCompletionSound() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    if (!sharedAudioCtx) {
+      sharedAudioCtx = new AudioCtx();
+    }
+    if (sharedAudioCtx.state === "suspended") {
+      sharedAudioCtx.resume();
+    }
+
+    const now = sharedAudioCtx.currentTime;
+    const notes = [1046.5, 1318.5]; // C6 -> E6 맑은 2음 차임
+    notes.forEach((freq, idx) => {
+      const osc = sharedAudioCtx.createOscillator();
+      const gain = sharedAudioCtx.createGain();
+      const start = now + idx * 0.08;
+
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, start);
+
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.exponentialRampToValueAtTime(0.12, start + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.28);
+
+      osc.connect(gain);
+      gain.connect(sharedAudioCtx.destination);
+      osc.start(start);
+      osc.stop(start + 0.3);
+    });
+  } catch {
+    // 오디오 재생 불가 환경 무시
+  }
+}
 
 function getSettings() {
   if (!extension_settings[MODULE_NAME]) {
@@ -667,6 +705,9 @@ async function translateMessage(mesId, force = false) {
       msg.extra.glm_show_original = false;
       renderMessageText(mesId, translated, false);
       getContext().saveChat?.();
+      if (settings.soundOnComplete) {
+        playCompletionSound();
+      }
     } else if (!controller.signal.aborted) {
       toastr?.warning?.(
         "번역 결과가 비어 있습니다. (연결 프로필 모델의 응답을 확인해 주세요)",
@@ -1011,6 +1052,10 @@ async function loadSettingsUI() {
   bindCheckbox("glm_ft_enabled", "enabled");
   bindCheckbox("glm_ft_auto", "autoTranslate");
   bindCheckbox("glm_ft_wand_menu", "showInWandMenu");
+  bindCheckbox("glm_ft_sound", "soundOnComplete");
+  document.getElementById("glm_ft_sound")?.addEventListener("change", (e) => {
+    if (e.target.checked) playCompletionSound();
+  });
   bindCheckbox("glm_ft_stream", "stream");
   bindCheckbox("glm_ft_parallel", "parallel");
   bindCheckbox("glm_ft_bilingual", "bilingualDialogue");
