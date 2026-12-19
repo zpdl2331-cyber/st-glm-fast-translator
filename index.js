@@ -281,13 +281,8 @@ function buildSystemPrompt(settings, previousContext = "") {
         ? `the ENTIRE Korean translation of that quote first, followed by the ENTIRE exact original English speech in ${openB}...${closeB}`
         : `the ENTIRE exact original English speech inside that quote first, followed by its ENTIRE Korean translation in ${openB}...${closeB}`;
 
-    const badExample =
-      settings.bilingualOrder === "ko_first"
-        ? `"You're not ugly. ${openB}너 안 못생겼어.${closeB}"`
-        : `"너 안 못생겼어. ${openB}You're not ugly.${closeB}"`;
-
     rules.push(
-      `CRITICAL BILINGUAL DIALOGUE MODE (DO NOT SKIP ANY QUOTE): Keep narration (outside quotes) in Korean only. For EVERY pair of quotation marks ("..."), keep ${orderDesc} inside the quotes. NEVER split or interleave translations sentence-by-sentence inside one quote, NEVER output Korean-only dialogue, and NEVER reverse the order like ${badExample}. Correct example: ${example}`
+      `CRITICAL BILINGUAL DIALOGUE MODE (DO NOT SKIP ANY QUOTE): Keep narration (outside quotes) in Korean only. For EVERY pair of quotation marks ("..."), put ${orderDesc} inside the quotes. NEVER split or interleave translations sentence-by-sentence inside one quote, and NEVER output Korean-only dialogue. Follow this exact format: ${example}`
     );
   }
 
@@ -389,8 +384,8 @@ async function callConnectionProfile({
 
   const settings = getSettings();
   const maxTokens = settings.bilingualDialogue
-    ? Math.max(1500, Math.min(6144, userText.length * 3))
-    : Math.max(1024, Math.min(4096, userText.length * 2));
+    ? Math.max(2048, Math.min(16384, userText.length * 4))
+    : Math.max(1536, Math.min(12288, userText.length * 3));
 
   let response = await service.sendRequest(
     profileId,
@@ -473,6 +468,60 @@ function isMissingBilingual(sourceChunk, translatedChunk, settings) {
       ? /\([^)\n]+\)/.test(translatedChunk)
       : /\[[^\]\n]+\]/.test(translatedChunk);
   return !hasBracket;
+}
+
+/**
+ * 모델이 한영병기 순서를 반대로 출력한 경우 설정된 순서(영어>한글 / 한글>영어)로 자동 교정
+ */
+function normalizeBilingualOrder(text, settings) {
+  if (!settings?.bilingualDialogue || !text) return text;
+  const openB = settings.bilingualBracket === "round" ? "(" : "[";
+  const closeB = settings.bilingualBracket === "round" ? ")" : "]";
+
+  return text.replace(/"([^"\n]+)"/g, (full, inner) => {
+    const trimmed = inner.trim();
+    if (!trimmed.endsWith(closeB)) return full;
+
+    let depth = 0;
+    let openIdx = -1;
+    for (let i = trimmed.length - 1; i >= 0; i--) {
+      const ch = trimmed[i];
+      if (ch === closeB) depth++;
+      else if (ch === openB) {
+        depth--;
+        if (depth === 0) {
+          openIdx = i;
+          break;
+        }
+      }
+    }
+    if (openIdx <= 0) return full;
+
+    const outerPart = trimmed.slice(0, openIdx).trim();
+    const innerPart = trimmed.slice(openIdx + 1, trimmed.length - 1).trim();
+    if (!outerPart || !innerPart) return full;
+
+    const outerHasKo = /[가-힣]/.test(outerPart);
+    const outerHasEn = /[A-Za-z]/.test(outerPart);
+    const innerHasKo = /[가-힣]/.test(innerPart);
+    const innerHasEn = /[A-Za-z]/.test(innerPart);
+
+    const shouldFlipToEnFirst =
+      settings.bilingualOrder !== "ko_first" &&
+      outerHasKo &&
+      !innerHasKo &&
+      innerHasEn;
+    const shouldFlipToKoFirst =
+      settings.bilingualOrder === "ko_first" &&
+      !outerHasKo &&
+      outerHasEn &&
+      innerHasKo;
+
+    if (shouldFlipToEnFirst || shouldFlipToKoFirst) {
+      return `"${innerPart} ${openB}${outerPart}${closeB}"`;
+    }
+    return full;
+  });
 }
 
 function getMessageElement(mesId) {
@@ -879,7 +928,9 @@ async function translateMessage(mesId, force = false) {
       );
     }
 
-    const translated = restoreInfoBlocks(results.join("\n\n").trim(), infoBlocks);
+    const rawJoined = results.join("\n\n").trim();
+    const normalized = normalizeBilingualOrder(rawJoined, settings);
+    const translated = restoreInfoBlocks(normalized, infoBlocks);
     if (translated) {
       if (!msg.extra) msg.extra = {};
       msg.extra.glm_translation = translated;
