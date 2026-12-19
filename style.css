@@ -234,6 +234,24 @@
   transform: scale(0.95);
 }
 
+/* 팝업 스크롤바 슬림하게 정리 */
+.popup-content:has(#glm_ft_cards_wrap),
+.popup:has(#glm_ft_cards_wrap) .popup-content {
+  scrollbar-width: thin;
+  scrollbar-color: var(--SmartThemeBorderColor, rgba(128, 128, 128, 0.35)) transparent;
+}
+
+.popup-content:has(#glm_ft_cards_wrap)::-webkit-scrollbar,
+.popup:has(#glm_ft_cards_wrap) .popup-content::-webkit-scrollbar {
+  width: 5px;
+}
+
+.popup-content:has(#glm_ft_cards_wrap)::-webkit-scrollbar-thumb,
+.popup:has(#glm_ft_cards_wrap) .popup-content::-webkit-scrollbar-thumb {
+  background: var(--SmartThemeBorderColor, rgba(128, 128, 128, 0.35));
+  border-radius: 999px;
+}
+
 /* 요술봉 빠른 설정 팝업 모달 */
 .glm-ft-modal-overlay {
   position: fixed;

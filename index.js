@@ -1029,7 +1029,7 @@ function clampFabPosition(x, y) {
 
 function syncFloatingIcon() {
   const settings = getSettings();
-  const existing = document.getElementById("glm_ft_fab");
+  const existing = document.getElementById("glm_ft_floating_btn");
 
   if (!settings.showFloatingIcon) {
     existing?.remove();
@@ -1039,7 +1039,7 @@ function syncFloatingIcon() {
   if (existing) return;
 
   const fab = document.createElement("div");
-  fab.id = "glm_ft_fab";
+  fab.id = "glm_ft_floating_btn";
   fab.className = "glm-ft-fab";
   fab.title = "💎 베녜 번역기 설정 열기 (드래그해서 이동)";
   fab.textContent = "💎";
@@ -1104,7 +1104,7 @@ function syncFloatingIcon() {
   fab.addEventListener("pointercancel", finishDrag);
 
   window.addEventListener("resize", () => {
-    const el = document.getElementById("glm_ft_fab");
+    const el = document.getElementById("glm_ft_floating_btn");
     if (!el) return;
     const clamped = clampFabPosition(
       parseFloat(el.style.left) || 0,
