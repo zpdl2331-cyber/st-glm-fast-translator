@@ -417,15 +417,35 @@ function getMessageElement(mesId) {
   return document.querySelector(`#chat .mes[mesid="${mesId}"]`);
 }
 
-function renderMessageText(mesId, rawText, _isStreaming = false) {
+/**
+ * 스트리밍 중 브라우저 버벅거림 없이 대사(<q>)·기울임(*)만 0.1ms 만에 가볍게 색칠
+ */
+function formatStreamingPreview(rawText) {
+  const escaped = rawText
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+
+  return escaped
+    .replace(/"([^"\n]+)"/g, '<q>"$1"</q>')
+    .replace(/\*([^*\n]+)\*/g, "<em>$1</em>")
+    .replace(/\n/g, "<br>");
+}
+
+function renderMessageText(mesId, rawText, isStreaming = false) {
   const mesEl = getMessageElement(mesId);
   if (!mesEl) return;
 
   const textEl = mesEl.querySelector(".mes_text");
   if (!textEl) return;
 
-  const msg = chat[mesId];
   textEl.style.whiteSpace = "";
+  if (isStreaming) {
+    textEl.innerHTML = formatStreamingPreview(rawText);
+    return;
+  }
+
+  const msg = chat[mesId];
   const formatted = messageFormatting(
     rawText,
     msg?.name || "",
