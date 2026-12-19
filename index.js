@@ -1,4 +1,5 @@
 import { extension_settings, getContext } from "../../../extensions.js";
+import { POPUP_TYPE, callGenericPopup } from "../../../popup.js";
 import {
   saveSettingsDebounced,
   eventSource,
@@ -928,56 +929,25 @@ async function testConnection() {
   }
 }
 
-function closeSettingsModal() {
-  const overlay = document.getElementById("glm_ft_modal_overlay");
+async function openSettingsModal() {
   const cardsWrap = document.getElementById("glm_ft_cards_wrap");
   const drawerContent = document.querySelector(".glm-ft-settings .inline-drawer-content");
+  if (!cardsWrap || !drawerContent) return;
 
-  if (cardsWrap && drawerContent) {
+  const holder = document.createElement("div");
+  holder.style.textAlign = "left";
+  holder.appendChild(cardsWrap);
+
+  try {
+    await callGenericPopup(holder, POPUP_TYPE.TEXT, "", {
+      wide: true,
+      large: true,
+      allowVerticalScrolling: true,
+      okButton: "닫기",
+    });
+  } finally {
     drawerContent.appendChild(cardsWrap);
   }
-  overlay?.remove();
-  if (window.scrollY > 0) window.scrollTo(0, 0);
-}
-
-function openSettingsModal() {
-  if (document.getElementById("glm_ft_modal_overlay")) return;
-
-  const cardsWrap = document.getElementById("glm_ft_cards_wrap");
-  if (!cardsWrap) return;
-
-  const overlay = document.createElement("div");
-  overlay.id = "glm_ft_modal_overlay";
-  overlay.className = "glm-ft-modal-overlay";
-
-  const modal = document.createElement("div");
-  modal.className = "glm-ft-modal";
-
-  const header = document.createElement("div");
-  header.className = "glm-ft-modal-header";
-  header.innerHTML = '<span>⚡ GLM Fast Translator 설정</span>';
-
-  const closeBtn = document.createElement("button");
-  closeBtn.type = "button";
-  closeBtn.className = "glm-ft-modal-close";
-  closeBtn.textContent = "✕";
-  closeBtn.addEventListener("click", closeSettingsModal);
-  header.appendChild(closeBtn);
-
-  const body = document.createElement("div");
-  body.id = "glm_ft_modal_body";
-  body.className = "glm-ft-modal-body";
-  body.appendChild(cardsWrap);
-
-  modal.appendChild(header);
-  modal.appendChild(body);
-  overlay.appendChild(modal);
-
-  overlay.addEventListener("click", (e) => {
-    if (e.target === overlay) closeSettingsModal();
-  });
-
-  document.body.appendChild(overlay);
 }
 
 function syncWandMenuButton() {
