@@ -690,6 +690,28 @@ async function openTranslationEditor(mesId) {
   }
 }
 
+function hasValidCachedTranslation(msg) {
+  if (!msg?.extra?.glm_translation) return false;
+  if (msg.extra.glm_source_text && msg.extra.glm_source_text !== msg.mes) {
+    return false;
+  }
+  return true;
+}
+
+function clearStaleTranslationIfNeeded(msg) {
+  if (
+    msg?.extra?.glm_translation &&
+    msg.extra?.glm_source_text &&
+    msg.extra.glm_source_text !== msg.mes
+  ) {
+    delete msg.extra.glm_translation;
+    delete msg.extra.glm_show_original;
+    delete msg.extra.glm_source_text;
+    return true;
+  }
+  return false;
+}
+
 async function translateMessage(mesId, force = false) {
   const settings = getSettings();
   if (!settings.enabled) return;
@@ -697,7 +719,9 @@ async function translateMessage(mesId, force = false) {
   const msg = chat[mesId];
   if (!msg || msg.is_user || !msg.mes?.trim()) return;
 
-  if (!force && msg.extra?.glm_translation) {
+  clearStaleTranslationIfNeeded(msg);
+
+  if (!force && hasValidCachedTranslation(msg)) {
     if (!msg.extra.glm_show_original) {
       renderMessageText(mesId, msg.extra.glm_translation, false);
     }
@@ -941,7 +965,11 @@ function refreshAllMessages() {
       }
       continue;
     }
-    if (msg.extra?.glm_translation && !msg.extra?.glm_show_original) {
+    if (clearStaleTranslationIfNeeded(msg)) {
+      ensureMessageControls(i);
+      continue;
+    }
+    if (hasValidCachedTranslation(msg) && !msg.extra?.glm_show_original) {
       renderMessageText(i, msg.extra.glm_translation, false);
     }
     ensureMessageControls(i);
@@ -1596,7 +1624,8 @@ jQuery(async () => {
             }
             continue;
           }
-          if (msg.extra?.glm_translation && !msg.extra?.glm_show_original) {
+          clearStaleTranslationIfNeeded(msg);
+          if (hasValidCachedTranslation(msg) && !msg.extra?.glm_show_original) {
             renderMessageText(mesId, msg.extra.glm_translation, false);
           }
           ensureMessageControls(mesId);
