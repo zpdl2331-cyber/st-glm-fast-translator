@@ -98,7 +98,7 @@ function buildSystemPrompt(settings, previousContext = "") {
 
   if (settings.removeDashes) {
     rules.push(
-      "NEVER use em-dashes (—) or en-dashes (–) in Korean text. Use natural Korean commas, periods, or '...' for interrupted speech."
+      "NEVER use em-dashes (—) or en-dashes (–) in Korean text. Use natural Korean commas, periods, or '...' for interrupted speech. If an English sentence cuts off mid-clause (e.g. 'make me —'), phrase it smoothly so '...' lands naturally at the END of the Korean clause without leaving an awkward blank in the middle."
     );
   }
 
