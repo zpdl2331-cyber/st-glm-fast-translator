@@ -53,6 +53,26 @@
       <hr class="glm-ft-divider" />
 
       <div class="glm-ft-row">
+        <b>한영병기 설정 (대사)</b>
+        <label class="glm-ft-checkbox">
+          <input id="glm_ft_bilingual" type="checkbox" />
+          <span>대사 한영병기 켜기 (지문은 한글만)</span>
+        </label>
+        <div id="glm_ft_bilingual_options" class="glm-ft-inline">
+          <select id="glm_ft_bilingual_order" class="text_pole">
+            <option value="en_first">영어 → 한글</option>
+            <option value="ko_first">한글 → 영어</option>
+          </select>
+          <select id="glm_ft_bilingual_bracket" class="text_pole">
+            <option value="square">[대괄호]</option>
+            <option value="round">(소괄호)</option>
+          </select>
+        </div>
+      </div>
+
+      <hr class="glm-ft-divider" />
+
+      <div class="glm-ft-row">
         <b>GLM 문체 교정 필터</b>
         <label class="glm-ft-checkbox">
           <input id="glm_ft_remove_dashes" type="checkbox" />

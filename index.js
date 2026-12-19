@@ -15,6 +15,9 @@ const DEFAULT_SETTINGS = {
   profileId: "",
   stream: true,
   parallel: false,
+  bilingualDialogue: false,
+  bilingualOrder: "en_first",
+  bilingualBracket: "square",
   removeDashes: true,
   toneDownMetaphors: true,
   compressNarration: false,
@@ -41,19 +44,27 @@ function updateSetting(key, value) {
 /**
  * 1차 전처리: GLM 특유의 대시(—, –) 남발을 0.001초 만에 정리
  */
+function cleanDashesInSegment(segment) {
+  let cleaned = segment;
+  cleaned = cleaned.replace(/[—–](?=["”'’\s]*(?:\n|$))/g, "...");
+  cleaned = cleaned.replace(/\s*[—–]\s*([^—–\n]+?)\s*[—–]\s*/g, ", $1, ");
+  cleaned = cleaned.replace(/\s*[—–]\s*/g, ", ");
+  cleaned = cleaned.replace(/,\s*,+/g, ",");
+  return cleaned;
+}
+
 function preprocessGlmText(text, settings) {
   if (!text || !settings.removeDashes) return text;
 
-  let cleaned = text;
-  // 대사나 문장 끝에서 말이 끊기는 대시(예: for the rest of—")는 말줄임표(...)로 보존
-  cleaned = cleaned.replace(/[—–](?=["”'’\s]*(?:\n|$))/g, "...");
-  // 문장 중간 삽입구: "word — aside — word" -> "word, aside, word"
-  cleaned = cleaned.replace(/\s*[—–]\s*([^—–\n]+?)\s*[—–]\s*/g, ", $1, ");
-  // 남은 단일 대시: " — " 또는 "—" -> ", "
-  cleaned = cleaned.replace(/\s*[—–]\s*/g, ", ");
-  // 연속 쉼표 정리
-  cleaned = cleaned.replace(/,\s*,+/g, ",");
-  return cleaned;
+  // 한영병기 모드일 때는 큰따옴표("...") 안의 영어 원문 대시는 그대로 보존하고 지문만 정리
+  if (settings.bilingualDialogue) {
+    return text.replace(/([^"]+)|("[^"]*")/g, (match, narration, dialogue) => {
+      if (dialogue) return dialogue;
+      return cleanDashesInSegment(narration);
+    });
+  }
+
+  return cleanDashesInSegment(text);
 }
 
 /**
@@ -64,12 +75,29 @@ function buildSystemPrompt(settings, previousContext = "") {
     "Translate the English roleplay/novel text into natural, modern, fluent Korean.",
     "For dialogue, use natural everyday spoken Korean (구어체). NEVER use stiff/archaic translation endings like '~더군', '~보군', '~않겠어', '~하네', '~로군' unless the character is explicitly elderly or historical.",
     "Keep speech levels (반말/존댓말) consistent within the response, and preserve Markdown formatting (*italics*, quotes, line breaks).",
-    "Output ONLY the Korean translation. Never add explanations, notes, or English text.",
+    "Output ONLY the Korean translation. Never add explanations, notes, or English text outside dialogue.",
   ];
+
+  if (settings.bilingualDialogue) {
+    const openB = settings.bilingualBracket === "round" ? "(" : "[";
+    const closeB = settings.bilingualBracket === "round" ? ")" : "]";
+    const example =
+      settings.bilingualOrder === "ko_first"
+        ? `"여섯 번이나 말했어. ${openB}Six times.${closeB}"`
+        : `"Six times. ${openB}여섯 번이나 말했어.${closeB}"`;
+    const orderDesc =
+      settings.bilingualOrder === "ko_first"
+        ? `Korean translation first, followed by the exact original English sentence in ${openB}...${closeB}`
+        : `exact original English sentence first, followed by its Korean translation in ${openB}...${closeB}`;
+
+    rules.push(
+      `BILINGUAL DIALOGUE MODE: Keep narration (outside quotes) in Korean only. For every spoken dialogue inside quotation marks ("..."), output ${orderDesc} inside the quotes. Keep the original English untouched. Example: ${example}`
+    );
+  }
 
   if (settings.removeDashes) {
     rules.push(
-      "NEVER use em-dashes (—) or en-dashes (–). Use natural Korean commas, periods, or '...' for interrupted speech."
+      "NEVER use em-dashes (—) or en-dashes (–) in Korean text. Use natural Korean commas, periods, or '...' for interrupted speech."
     );
   }
 
@@ -190,7 +218,10 @@ async function callConnectionProfile({
     { role: "user", content: userText },
   ];
 
-  const maxTokens = Math.max(1024, Math.min(4096, userText.length * 2));
+  const settings = getSettings();
+  const maxTokens = settings.bilingualDialogue
+    ? Math.max(1500, Math.min(6144, userText.length * 3))
+    : Math.max(1024, Math.min(4096, userText.length * 2));
 
   let response = await service.sendRequest(
     profileId,
@@ -571,9 +602,29 @@ async function loadSettingsUI() {
   bindCheckbox("glm_ft_auto", "autoTranslate");
   bindCheckbox("glm_ft_stream", "stream");
   bindCheckbox("glm_ft_parallel", "parallel");
+  bindCheckbox("glm_ft_bilingual", "bilingualDialogue");
   bindCheckbox("glm_ft_remove_dashes", "removeDashes");
   bindCheckbox("glm_ft_tone_down", "toneDownMetaphors");
   bindCheckbox("glm_ft_compress", "compressNarration");
+
+  const bindSelect = (id, key) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.value = settings[key] || el.options[0]?.value || "";
+    el.addEventListener("change", () => updateSetting(key, el.value));
+  };
+  bindSelect("glm_ft_bilingual_order", "bilingualOrder");
+  bindSelect("glm_ft_bilingual_bracket", "bilingualBracket");
+
+  const bilingualToggle = document.getElementById("glm_ft_bilingual");
+  const bilingualOptions = document.getElementById("glm_ft_bilingual_options");
+  const syncBilingualUI = () => {
+    if (bilingualOptions) {
+      bilingualOptions.style.display = bilingualToggle?.checked ? "flex" : "none";
+    }
+  };
+  syncBilingualUI();
+  bilingualToggle?.addEventListener("change", syncBilingualUI);
 
   const customRuleEl = document.getElementById("glm_ft_custom_rule");
   if (customRuleEl) {
