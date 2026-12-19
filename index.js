@@ -73,7 +73,7 @@ function preprocessGlmText(text, settings) {
 function buildSystemPrompt(settings, previousContext = "") {
   const rules = [
     "Translate the English roleplay/novel text into natural, modern, fluent Korean.",
-    "Choose evocative, natural Korean literary vocabulary over stiff word-for-word translation (for example, translate physical states like 'bare' or 'settled' to fit the scene naturally rather than literally).",
+    "Write like a skilled Korean novelist. Never translate English verbs or adjectives word-for-word when they sound awkward in Korean (for example, avoid stiff literal phrasing like '자리를 잡았다' for a building settling, or '잎 없는/잎 떨어진' for 'bare' when '앙상한' fits naturally).",
     "For dialogue, use natural everyday spoken Korean (구어체). NEVER use stiff/archaic translation endings like '~더군', '~보군', '~않겠어', '~하네', '~로군' unless the character is explicitly elderly or historical.",
     "Keep speech levels (반말/존댓말) consistent within the response, and preserve Markdown formatting (*italics*, quotes, line breaks).",
     "Output ONLY the Korean translation. Never add explanations, notes, or English text outside dialogue.",
