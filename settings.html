@@ -73,6 +73,22 @@
       <hr class="glm-ft-divider" />
 
       <div class="glm-ft-row">
+        <b>인포블럭(상태창) 처리</b>
+        <label class="glm-ft-checkbox">
+          <input id="glm_ft_protect_info" type="checkbox" />
+          <span>인포블럭 자동 보호 (한글 포함 시 원문 보존 / 올 영어는 구조 유지 번역)</span>
+        </label>
+        <input
+          id="glm_ft_ignore_tags"
+          type="text"
+          class="text_pole"
+          placeholder="무조건 번역 제외할 태그 (쉼표 구분, 예: RP_STATUS, status)"
+        />
+      </div>
+
+      <hr class="glm-ft-divider" />
+
+      <div class="glm-ft-row">
         <b>GLM 문체 교정 필터</b>
         <label class="glm-ft-checkbox">
           <input id="glm_ft_remove_dashes" type="checkbox" />

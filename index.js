@@ -18,6 +18,8 @@ const DEFAULT_SETTINGS = {
   bilingualDialogue: false,
   bilingualOrder: "en_first",
   bilingualBracket: "square",
+  protectInfoBlocks: true,
+  ignoreTags: "",
   removeDashes: true,
   toneDownMetaphors: true,
   compressNarration: false,
@@ -44,6 +46,86 @@ function updateSetting(key, value) {
 /**
  * 1차 전처리: GLM 특유의 대시(—, –) 남발을 0.001초 만에 정리
  */
+const BUILTIN_INFO_TAGS = [
+  "RP_STATUS",
+  "status",
+  "info",
+  "state",
+  "hud",
+  "details",
+  "summary_box",
+  "infobox",
+];
+
+function escapeRegex(str) {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * 인포블럭 추출:
+ * - 사용자 지정 태그(ignoreTags)는 언어와 무관하게 무조건 원문 보존
+ * - 기본 인포블럭([[TAG]]...[[/TAG]], <tag>...</tag>, ```json...```)은 한글이 포함되어 있으면 원문 보존
+ */
+function extractProtectedInfoBlocks(text, settings) {
+  if (!text || !settings.protectInfoBlocks) {
+    return { text, blocks: [] };
+  }
+
+  const blocks = [];
+  const customTags = (settings.ignoreTags || "")
+    .split(",")
+    .map((t) => t.trim())
+    .filter(Boolean);
+
+  const allTags = Array.from(new Set([...BUILTIN_INFO_TAGS, ...customTags]));
+  const customSet = new Set(customTags.map((t) => t.toLowerCase()));
+
+  let working = text;
+
+  const replaceIfMatch = (regex, alwaysPreserve = false) => {
+    working = working.replace(regex, (match) => {
+      const hasKorean = /[가-힣]/.test(match);
+      if (!alwaysPreserve && !hasKorean) {
+        return match; // 올 영어 인포블럭은 번역 모델에게 넘김
+      }
+      const token = `__GLM_INFOBLOCK_${blocks.length}__`;
+      blocks.push(match);
+      return token;
+    });
+  };
+
+  // 1. [[TAG]]...[[/TAG]] 형태
+  for (const tag of allTags) {
+    const escaped = escapeRegex(tag);
+    const isCustom = customSet.has(tag.toLowerCase());
+    replaceIfMatch(
+      new RegExp(`\\[\\[${escaped}\\]\\][\\s\\S]*?\\[\\[\\/${escaped}\\]\\]`, "gi"),
+      isCustom
+    );
+    replaceIfMatch(
+      new RegExp(`<${escaped}(?:\\s[^>]*)?>[\\s\\S]*?<\\/${escaped}>`, "gi"),
+      isCustom
+    );
+  }
+
+  // 2. 그 외 [[ANY_TAG]]...[[/ANY_TAG]] 일반 형태 (한글 포함 시 보존)
+  replaceIfMatch(/\[\[([A-Za-z0-9_-]+)\]\][\s\S]*?\[\[\/\1\]\]/g, false);
+
+  // 3. ```json / ```yaml 등 코드블럭 상태창 (한글 포함 시 보존)
+  replaceIfMatch(/```(?:json|yaml|yml|status|info)?\s*\n[\s\S]*?```/gi, false);
+
+  return { text: working, blocks };
+}
+
+function restoreInfoBlocks(text, blocks) {
+  if (!text || !blocks || blocks.length === 0) return text;
+  let restored = text;
+  for (let i = 0; i < blocks.length; i++) {
+    restored = restored.replaceAll(`__GLM_INFOBLOCK_${i}__`, blocks[i]);
+  }
+  return restored;
+}
+
 function cleanDashesInSegment(segment) {
   let cleaned = segment;
   cleaned = cleaned.replace(/[—–](?=["”'’\s]*(?:\n|$))/g, "...");
@@ -93,6 +175,12 @@ function buildSystemPrompt(settings, previousContext = "") {
 
     rules.push(
       `BILINGUAL DIALOGUE MODE: Keep narration (outside quotes) in Korean only. For every spoken dialogue inside quotation marks ("..."), output ${orderDesc} inside the quotes. Keep the original English untouched. Example: ${example}`
+    );
+  }
+
+  if (settings.protectInfoBlocks) {
+    rules.push(
+      "Preserve any __GLM_INFOBLOCK_N__ placeholder tokens EXACTLY as-is without translating or altering them. If an English status/info block (like [[...]], <...>, or JSON) is present, keep all tag names, brackets, and JSON keys exact, and translate ONLY its English values into concise Korean (do NOT apply bilingual dialogue formatting inside info blocks)."
     );
   }
 
@@ -427,7 +515,11 @@ async function translateMessage(mesId, force = false) {
   activeControllers.set(mesId, controller);
   ensureMessageControls(mesId);
 
-  const preprocessed = preprocessGlmText(msg.mes, settings);
+  const { text: protectedText, blocks: infoBlocks } = extractProtectedInfoBlocks(
+    msg.mes,
+    settings
+  );
+  const preprocessed = preprocessGlmText(protectedText, settings);
   const chunks = settings.parallel ? splitIntoChunks(preprocessed, 3) : [preprocessed];
 
   let lastRenderTime = 0;
@@ -437,7 +529,7 @@ async function translateMessage(mesId, force = false) {
     const now = performance.now();
     if (!forceNow && now - lastRenderTime < 60) return;
     lastRenderTime = now;
-    const combined = results.filter(Boolean).join("\n\n");
+    const combined = restoreInfoBlocks(results.filter(Boolean).join("\n\n"), infoBlocks);
     if (combined) {
       renderMessageText(mesId, combined, true);
     }
@@ -484,7 +576,7 @@ async function translateMessage(mesId, force = false) {
       );
     }
 
-    const translated = results.join("\n\n").trim();
+    const translated = restoreInfoBlocks(results.join("\n\n").trim(), infoBlocks);
     if (translated) {
       if (!msg.extra) msg.extra = {};
       msg.extra.glm_translation = translated;
@@ -608,6 +700,7 @@ async function loadSettingsUI() {
   bindCheckbox("glm_ft_stream", "stream");
   bindCheckbox("glm_ft_parallel", "parallel");
   bindCheckbox("glm_ft_bilingual", "bilingualDialogue");
+  bindCheckbox("glm_ft_protect_info", "protectInfoBlocks");
   bindCheckbox("glm_ft_remove_dashes", "removeDashes");
   bindCheckbox("glm_ft_tone_down", "toneDownMetaphors");
   bindCheckbox("glm_ft_compress", "compressNarration");
@@ -630,6 +723,14 @@ async function loadSettingsUI() {
   };
   syncBilingualUI();
   bilingualToggle?.addEventListener("change", syncBilingualUI);
+
+  const ignoreTagsEl = document.getElementById("glm_ft_ignore_tags");
+  if (ignoreTagsEl) {
+    ignoreTagsEl.value = settings.ignoreTags || "";
+    ignoreTagsEl.addEventListener("input", () =>
+      updateSetting("ignoreTags", ignoreTagsEl.value.trim())
+    );
+  }
 
   const customRuleEl = document.getElementById("glm_ft_custom_rule");
   if (customRuleEl) {
