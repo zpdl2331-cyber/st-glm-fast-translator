@@ -827,6 +827,69 @@ function populateProfileDropdown() {
   }
 }
 
+function getExtensionFolderName() {
+  try {
+    const parts = new URL(".", import.meta.url).pathname.split("/").filter(Boolean);
+    const tpIdx = parts.lastIndexOf("third-party");
+    if (tpIdx !== -1 && parts[tpIdx + 1]) {
+      return `third-party/${parts[tpIdx + 1]}`;
+    }
+    return parts[parts.length - 1] || "third-party/st-glm-fast-translator";
+  } catch {
+    return "third-party/st-glm-fast-translator";
+  }
+}
+
+async function selfUpdateExtension() {
+  const statusEl = document.getElementById("glm_ft_status");
+  if (statusEl) statusEl.textContent = "업데이트 확인 중...";
+
+  const headers =
+    typeof getContext().getRequestHeaders === "function"
+      ? getContext().getRequestHeaders()
+      : { "Content-Type": "application/json" };
+
+  const extName = getExtensionFolderName();
+  const candidates = [extName, extName.replace(/^third-party\//, "")];
+
+  try {
+    let lastError = "";
+    for (const candidate of candidates) {
+      const res = await fetch("/api/extensions/update", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ extensionName: candidate, global: false }),
+      });
+
+      if (!res.ok) {
+        lastError = `HTTP ${res.status}`;
+        continue;
+      }
+
+      const data = await res.json().catch(() => ({}));
+      if (data?.isUpToDate) {
+        if (statusEl) statusEl.textContent = "이미 최신 버전입니다!";
+        toastr?.info?.("이미 최신 버전입니다!", "GLM Fast Translator");
+        return;
+      }
+
+      if (statusEl) statusEl.textContent = "업데이트 완료! 잠시 후 새로고침합니다...";
+      toastr?.success?.("업데이트 완료! 새로고침합니다.", "GLM Fast Translator");
+      setTimeout(() => location.reload(), 900);
+      return;
+    }
+
+    throw new Error(lastError || "업데이트 요청 실패");
+  } catch (err) {
+    console.error("[GLM Fast Translator] Self-update failed:", err);
+    if (statusEl) statusEl.textContent = `업데이트 실패: ${err.message}`;
+    toastr?.error?.(
+      "자동 업데이트에 실패했습니다. 확장 관리 또는 터먹스에서 업데이트해 주세요.",
+      "GLM Fast Translator"
+    );
+  }
+}
+
 async function testConnection() {
   const settings = getSettings();
   const statusEl = document.getElementById("glm_ft_status");
@@ -1081,6 +1144,9 @@ function clearCurrentChatTranslations() {
   document
     .getElementById("glm_ft_clear_cache")
     ?.addEventListener("click", clearCurrentChatTranslations);
+  document
+    .getElementById("glm_ft_self_update")
+    ?.addEventListener("click", selfUpdateExtension);
 }
 
 jQuery(async () => {
