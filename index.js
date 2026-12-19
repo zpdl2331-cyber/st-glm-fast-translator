@@ -73,7 +73,7 @@ function preprocessGlmText(text, settings) {
 function buildSystemPrompt(settings, previousContext = "") {
   const rules = [
     "Translate the English roleplay/novel text into natural, modern, fluent Korean.",
-    "Write like a skilled Korean novelist. Never translate English verbs or adjectives word-for-word when they sound awkward in Korean (for example, avoid stiff literal phrasing like '자리를 잡았다' for a building settling, or '잎 없는/잎 떨어진' for 'bare' when '앙상한' fits naturally).",
+    "Write like a skilled Korean novelist. Never translate English verbs or adjectives word-for-word when they sound awkward in Korean; choose vivid, natural Korean expressions that fit the scene.",
     "For dialogue, use natural everyday spoken Korean (구어체). NEVER use stiff/archaic translation endings like '~더군', '~보군', '~않겠어', '~하네', '~로군' unless the character is explicitly elderly or historical.",
     "Keep speech levels (반말/존댓말) consistent within the response, and preserve Markdown formatting (*italics*, quotes, line breaks).",
     "Output ONLY the Korean translation. Never add explanations, notes, or English text outside dialogue.",
@@ -203,6 +203,7 @@ async function callConnectionProfile({
   userText,
   stream,
   signal,
+  temperature = 0.2,
   onDelta,
 }) {
   const context = getContext();
@@ -235,7 +236,7 @@ async function callConnectionProfile({
       includePreset: false,
       includeInstruct: false,
     },
-    { temperature: 0.2 }
+    { temperature }
   );
 
   // 일부 실리태번 버전은 스트림 제너레이터 함수를 반환함
@@ -443,6 +444,7 @@ async function translateMessage(mesId, force = false) {
   };
 
   try {
+    const temp = force ? 0.35 : 0.2;
     if (chunks.length === 1) {
       const systemPrompt = buildSystemPrompt(settings);
       const finalText = await callConnectionProfile({
@@ -451,6 +453,7 @@ async function translateMessage(mesId, force = false) {
         userText: chunks[0],
         stream: settings.stream,
         signal: controller.signal,
+        temperature: temp,
         onDelta: (partial) => {
           results[0] = partial;
           scheduleRender(false);
@@ -468,6 +471,7 @@ async function translateMessage(mesId, force = false) {
             userText: chunk,
             stream: settings.stream,
             signal: controller.signal,
+            temperature: temp,
             onDelta: (partial) => {
               results[idx] = partial;
               scheduleRender(false);
@@ -650,9 +654,42 @@ async function loadSettingsUI() {
       if (statusEl) statusEl.textContent = "프로필 목록을 새로고침했습니다.";
     });
 
+function clearCurrentChatTranslations() {
+  if (!Array.isArray(chat)) return;
+
+  let clearedCount = 0;
+  for (let i = 0; i < chat.length; i++) {
+    const msg = chat[i];
+    if (!msg || !msg.extra) continue;
+    if (msg.extra.glm_translation !== undefined || msg.extra.glm_show_original !== undefined) {
+      delete msg.extra.glm_translation;
+      delete msg.extra.glm_show_original;
+      clearedCount++;
+      if (!msg.is_user && msg.mes) {
+        renderMessageText(i, msg.mes, false);
+      }
+    }
+    ensureMessageControls(i);
+  }
+
+  getContext().saveChat?.();
+
+  const statusEl = document.getElementById("glm_ft_status");
+  if (statusEl) {
+    statusEl.textContent = `현재 채팅 번역 캐시 ${clearedCount}건을 삭제했습니다.`;
+  }
+  toastr?.info?.(
+    `현재 채팅 번역 캐시 ${clearedCount}건을 삭제했습니다.`,
+    "GLM Fast Translator"
+  );
+}
+
   document
     .getElementById("glm_ft_test_btn")
     ?.addEventListener("click", testConnection);
+  document
+    .getElementById("glm_ft_clear_cache")
+    ?.addEventListener("click", clearCurrentChatTranslations);
 }
 
 jQuery(async () => {
