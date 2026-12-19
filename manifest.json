@@ -1,0 +1,11 @@
+{
+  "display_name": "GLM Fast Translator",
+  "loading_order": 10,
+  "requires": [],
+  "optional": [],
+  "js": "index.js",
+  "css": "style.css",
+  "author": "Custom",
+  "version": "0.1.0",
+  "homePage": ""
+}

@@ -1,0 +1,79 @@
+.glm-ft-settings .glm-ft-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.glm-ft-settings .glm-ft-inline {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.glm-ft-settings .glm-ft-inline input,
+.glm-ft-settings .glm-ft-inline select {
+  flex: 1;
+  min-width: 0;
+}
+
+.glm-ft-settings .glm-ft-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  margin: 4px 0;
+  font-size: 0.92em;
+}
+
+.glm-ft-settings .glm-ft-hint {
+  font-size: 0.8em;
+  opacity: 0.75;
+  line-height: 1.35;
+}
+
+.glm-ft-settings .glm-ft-divider {
+  border: 0;
+  border-top: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.15));
+  margin: 10px 0;
+}
+
+.glm-ft-msg-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 0.82em;
+  opacity: 0.8;
+}
+
+.glm-ft-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 12px;
+  border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.2));
+  background: var(--SmartThemeBlurTintColor, rgba(0, 0, 0, 0.2));
+  color: inherit;
+  cursor: pointer;
+  font-size: 0.85em;
+  line-height: 1.4;
+  transition: opacity 0.15s ease, background 0.15s ease;
+}
+
+.glm-ft-pill-btn:hover {
+  opacity: 1;
+  background: var(--SmartThemeQuoteColor, rgba(255, 255, 255, 0.12));
+}
+
+.glm-ft-pill-btn.active {
+  border-color: var(--SmartThemeEmColor, #7aa2f7);
+}
+
+.glm-ft-streaming-badge {
+  display: inline-block;
+  font-size: 0.78em;
+  opacity: 0.75;
+  margin-left: 4px;
+}

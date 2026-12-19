@@ -1,0 +1,89 @@
+<div class="glm-ft-settings">
+  <div class="inline-drawer">
+    <div class="inline-drawer-toggle inline-drawer-header">
+      <b>GLM Fast Translator</b>
+      <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
+    </div>
+    <div class="inline-drawer-content">
+      <label class="glm-ft-checkbox">
+        <input id="glm_ft_enabled" type="checkbox" />
+        <span>확장 활성화</span>
+      </label>
+      <label class="glm-ft-checkbox">
+        <input id="glm_ft_auto" type="checkbox" />
+        <span>새 AI 메시지 자동 번역</span>
+      </label>
+
+      <hr class="glm-ft-divider" />
+
+      <div class="glm-ft-row">
+        <label for="glm_ft_profile">번역용 연결 프로필 (Connection Profile)</label>
+        <div class="glm-ft-inline">
+          <select id="glm_ft_profile" class="text_pole">
+            <option value="">-- 연결 프로필 선택 --</option>
+          </select>
+          <button
+            id="glm_ft_refresh_profiles"
+            type="button"
+            class="menu_button"
+            title="연결 프로필 목록 새로고침"
+          >
+            🔄
+          </button>
+        </div>
+        <div class="glm-ft-hint">
+          실리태번에 저장된 프로필(예: 일반 젬마, 딥식플 등)을 그대로 사용합니다.
+        </div>
+      </div>
+
+      <hr class="glm-ft-divider" />
+
+      <div class="glm-ft-row">
+        <b>속도 설정</b>
+        <label class="glm-ft-checkbox">
+          <input id="glm_ft_stream" type="checkbox" />
+          <span>확장 내부 스트리밍 (실리태번 메인 스트리밍 꺼도 작동)</span>
+        </label>
+        <label class="glm-ft-checkbox">
+          <input id="glm_ft_parallel" type="checkbox" />
+          <span>장문 병렬 쪼개기 (긴 글일 때 최대 3등분 동시 번역)</span>
+        </label>
+      </div>
+
+      <hr class="glm-ft-divider" />
+
+      <div class="glm-ft-row">
+        <b>GLM 문체 교정 필터</b>
+        <label class="glm-ft-checkbox">
+          <input id="glm_ft_remove_dashes" type="checkbox" />
+          <span>대시(—, –) 제거 및 자연스러운 호흡으로 정리</span>
+        </label>
+        <label class="glm-ft-checkbox">
+          <input id="glm_ft_tone_down" type="checkbox" />
+          <span>과한 비유·느끼한 직역투 담백하게 순화</span>
+        </label>
+        <label class="glm-ft-checkbox">
+          <input id="glm_ft_compress" type="checkbox" />
+          <span>장황한 지문 20% 다이어트 (대사는 그대로 유지)</span>
+        </label>
+      </div>
+
+      <div class="glm-ft-row">
+        <label for="glm_ft_custom_rule">추가 문체 지침 (선택)</label>
+        <textarea
+          id="glm_ft_custom_rule"
+          class="text_pole textarea_compact"
+          rows="2"
+          placeholder="예: 구어체 자연스럽게, 말줄임표 남발 금지"
+        ></textarea>
+      </div>
+
+      <div class="glm-ft-inline">
+        <button id="glm_ft_test_btn" type="button" class="menu_button">
+          연결 테스트
+        </button>
+        <span id="glm_ft_status" class="glm-ft-hint"></span>
+      </div>
+    </div>
+  </div>
+</div>
