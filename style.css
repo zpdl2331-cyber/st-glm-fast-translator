@@ -180,6 +180,10 @@
   margin-top: 4px;
 }
 
+.glm-ft-settings textarea.textarea_compact {
+  line-height: 1.35;
+}
+
 /* 채팅 말풍선 하단 버튼 */
 .glm-ft-msg-bar {
   display: inline-flex;
