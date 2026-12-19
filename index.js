@@ -45,9 +45,13 @@ function preprocessGlmText(text, settings) {
   if (!text || !settings.removeDashes) return text;
 
   let cleaned = text;
+  // 대사나 문장 끝에서 말이 끊기는 대시(예: for the rest of—")는 말줄임표(...)로 보존
+  cleaned = cleaned.replace(/[—–](?=["”'’\s]*(?:\n|$))/g, "...");
+  // 문장 중간 삽입구: "word — aside — word" -> "word, aside, word"
   cleaned = cleaned.replace(/\s*[—–]\s*([^—–\n]+?)\s*[—–]\s*/g, ", $1, ");
-  cleaned = cleaned.replace(/\s*[—–]\s*(?=\n|$)/g, ".");
+  // 남은 단일 대시: " — " 또는 "—" -> ", "
   cleaned = cleaned.replace(/\s*[—–]\s*/g, ", ");
+  // 연속 쉼표 정리
   cleaned = cleaned.replace(/,\s*,+/g, ",");
   return cleaned;
 }
@@ -57,20 +61,21 @@ function preprocessGlmText(text, settings) {
  */
 function buildSystemPrompt(settings, previousContext = "") {
   const rules = [
-    "Translate the English roleplay/novel text into natural, fluent Korean.",
-    "Preserve all character dialogue tone, speech levels, and Markdown formatting (*italics*, quotes, line breaks).",
+    "Translate the English roleplay/novel text into natural, modern, fluent Korean.",
+    "For dialogue, use natural everyday spoken Korean (구어체). NEVER use stiff/archaic translation endings like '~더군', '~보군', '~않겠어', '~하네', '~로군' unless the character is explicitly elderly or historical.",
+    "Keep speech levels (반말/존댓말) consistent within the response, and preserve Markdown formatting (*italics*, quotes, line breaks).",
     "Output ONLY the Korean translation. Never add explanations, notes, or English text.",
   ];
 
   if (settings.removeDashes) {
     rules.push(
-      "NEVER use em-dashes (—) or en-dashes (–). Use natural Korean commas, periods, or connective endings instead."
+      "NEVER use em-dashes (—) or en-dashes (–). Use natural Korean commas, periods, or '...' for interrupted speech."
     );
   }
 
   if (settings.toneDownMetaphors) {
     rules.push(
-      "Tone down overly dramatic, cheesy, or repetitive AI metaphors and abstract clichés into grounded, natural Korean prose. Avoid stiff literal translationese."
+      "Do NOT translate English idioms, quirky metaphors, or roundabout sentences literally (e.g., avoid awkward literal phrases like 'doing that thing streets do' or 'listed terms and conditions'). Rewrite them into clear, natural Korean meaning so a Korean reader understands instantly without effort."
     );
   }
 
