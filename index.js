@@ -76,7 +76,7 @@ function buildSystemPrompt(settings, previousContext = "") {
     "Write like a skilled Korean novelist. Never translate English verbs or adjectives word-for-word when they sound awkward in Korean; choose vivid, natural Korean expressions that fit the scene.",
     "For dialogue, use natural everyday spoken Korean (구어체). NEVER use stiff/archaic translation endings like '~더군', '~보군', '~않겠어', '~하네', '~로군' unless the character is explicitly elderly or historical.",
     "Keep speech levels (반말/존댓말) consistent within the response, and preserve Markdown formatting (*italics*, quotes, line breaks).",
-    "Output ONLY the Korean translation. Never add explanations, notes, or English text outside dialogue.",
+    "Output ONLY the Korean translation. Never add explanations, notes, or English text outside dialogue. NEVER invent or insert new narration, actions, or dialogue that do not exist in the source text.",
   ];
 
   if (settings.bilingualDialogue) {
