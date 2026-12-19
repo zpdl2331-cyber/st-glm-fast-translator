@@ -543,6 +543,16 @@ async function translateMessage(mesId, force = false) {
   activeControllers.set(mesId, controller);
   ensureMessageControls(mesId);
 
+  const mesEl = getMessageElement(mesId);
+  const textEl = mesEl?.querySelector(".mes_text");
+  if (textEl) {
+    const prevHeight = textEl.offsetHeight;
+    if (prevHeight > 0) {
+      textEl.style.minHeight = `${prevHeight}px`;
+    }
+    textEl.classList.add("glm-ft-streaming-lock");
+  }
+
   const { text: protectedText, blocks: infoBlocks } = extractProtectedInfoBlocks(
     msg.mes,
     settings
@@ -628,6 +638,10 @@ async function translateMessage(mesId, force = false) {
       renderMessageText(mesId, msg.mes, false);
     }
   } finally {
+    if (textEl) {
+      textEl.style.minHeight = "";
+      textEl.classList.remove("glm-ft-streaming-lock");
+    }
     activeControllers.delete(mesId);
     ensureMessageControls(mesId);
   }
