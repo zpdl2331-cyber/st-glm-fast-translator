@@ -73,6 +73,45 @@
       <hr class="glm-ft-divider" />
 
       <div class="glm-ft-row">
+        <b>유저 인풋 번역 (한글 입력 → 영어 전송)</b>
+        <label class="glm-ft-checkbox">
+          <input id="glm_ft_input_translate" type="checkbox" />
+          <span>전송 시 내 한글 인풋을 영어로 번역해 AI에게 보내기</span>
+        </label>
+        <div id="glm_ft_input_options" class="glm-ft-inline">
+          <select id="glm_ft_input_display" class="text_pole">
+            <option value="en">전송 후 영문 번역본 기본 표시</option>
+            <option value="ko">전송 후 내가 쓴 한글 기본 표시</option>
+          </select>
+        </div>
+        <div class="glm-ft-hint">
+          내 말풍선에서도 버튼으로 한글/영문을 왔다 갔다 볼 수 있습니다. (기존 번역기의 인풋 번역은 꺼주세요)
+        </div>
+      </div>
+
+      <hr class="glm-ft-divider" />
+
+      <div class="glm-ft-row">
+        <b>용어·호칭 고정 &amp; 금지어</b>
+        <label for="glm_ft_glossary">고정 용어집 (한 줄에 하나씩: 영어=한글)</label>
+        <textarea
+          id="glm_ft_glossary"
+          class="text_pole textarea_compact"
+          rows="3"
+          placeholder="Baron=바론&#10;sweetheart=자기&#10;말투=반말"
+        ></textarea>
+        <label for="glm_ft_forbidden">출력 금지어 (쉼표로 구분)</label>
+        <input
+          id="glm_ft_forbidden"
+          type="text"
+          class="text_pole"
+          placeholder="예: 달콤한 그대, 형씨, 아가씨"
+        />
+      </div>
+
+      <hr class="glm-ft-divider" />
+
+      <div class="glm-ft-row">
         <b>인포블럭(상태창) 처리</b>
         <label class="glm-ft-checkbox">
           <input id="glm_ft_protect_info" type="checkbox" />

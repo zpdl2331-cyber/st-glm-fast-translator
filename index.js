@@ -18,6 +18,10 @@ const DEFAULT_SETTINGS = {
   bilingualDialogue: false,
   bilingualOrder: "en_first",
   bilingualBracket: "square",
+  translateUserInput: false,
+  inputDisplayMode: "en",
+  glossary: "",
+  forbiddenWords: "",
   protectInfoBlocks: true,
   ignoreTags: "",
   removeDashes: true,
@@ -44,8 +48,48 @@ function updateSetting(key, value) {
 }
 
 /**
- * 1차 전처리: GLM 특유의 대시(—, –) 남발을 0.001초 만에 정리
+ * 용어집 파싱 ("원문=번역" 또는 "원문: 번역" 형태)
  */
+function parseGlossary(glossaryStr) {
+  if (!glossaryStr) return [];
+  return glossaryStr
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const sepIdx = line.includes("=") ? line.indexOf("=") : line.indexOf(":");
+      if (sepIdx === -1) return null;
+      const src = line.slice(0, sepIdx).trim();
+      const dst = line.slice(sepIdx + 1).trim();
+      if (!src || !dst) return null;
+      return { src, dst };
+    })
+    .filter(Boolean);
+}
+
+/**
+ * 유저 인풋(한글 -> 영어) 전용 시스템 프롬프트
+ */
+function buildUserInputPrompt(settings) {
+  const rules = [
+    "Translate the Korean roleplay/novel user input into natural, vivid English.",
+    "Preserve all Markdown formatting (*italics* for actions, \"quotes\" for dialogue, line breaks) and emotional nuance.",
+    "Output ONLY the English translation. Never add explanations or notes.",
+  ];
+
+  const glossaryItems = parseGlossary(settings.glossary);
+  if (glossaryItems.length > 0) {
+    // 영->한 용어집을 반대 방향(한글->영어)으로 적용
+    const pairs = glossaryItems
+      .filter((item) => /[A-Za-z]/.test(item.src))
+      .map((item) => `${item.dst} -> ${item.src}`);
+    if (pairs.length > 0) {
+      rules.push(`Glossary (MUST use these English names/terms): ${pairs.join(", ")}`);
+    }
+  }
+
+  return rules.join("\n");
+}
 function escapeRegex(str) {
   return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -171,6 +215,18 @@ function buildSystemPrompt(settings, previousContext = "") {
   if (settings.compressNarration) {
     rules.push(
       "Keep all dialogue 100% intact, but trim redundant inner monologues and repetitive descriptions in narration by ~20% for brisk pacing."
+    );
+  }
+
+  const glossaryItems = parseGlossary(settings.glossary);
+  if (glossaryItems.length > 0) {
+    const pairs = glossaryItems.map((item) => `${item.src} -> ${item.dst}`);
+    rules.push(`Glossary / Tone (MUST follow strictly): ${pairs.join(", ")}`);
+  }
+
+  if (settings.forbiddenWords && settings.forbiddenWords.trim()) {
+    rules.push(
+      `FORBIDDEN Korean words/phrases (NEVER output any of these): ${settings.forbiddenWords.trim()}`
     );
   }
 
@@ -577,19 +633,129 @@ async function translateMessage(mesId, force = false) {
   }
 }
 
+function ensureUserMessageControls(mesId) {
+  const msg = chat[mesId];
+  if (!msg || !msg.is_user || !msg.extra?.glm_user_original) return;
+
+  const mesEl = getMessageElement(mesId);
+  if (!mesEl) return;
+
+  const textEl = mesEl.querySelector(".mes_text");
+  if (!textEl) return;
+
+  let bar = mesEl.querySelector(".glm-ft-msg-bar");
+  if (!bar) {
+    bar = document.createElement("div");
+    bar.className = "glm-ft-msg-bar";
+    textEl.insertAdjacentElement("afterend", bar);
+  }
+
+  const showOriginal = Boolean(msg.extra.glm_user_show_original);
+  bar.innerHTML = "";
+
+  const toggleBtn = document.createElement("button");
+  toggleBtn.type = "button";
+  toggleBtn.className = `glm-ft-pill-btn ${!showOriginal ? "active" : ""}`;
+  toggleBtn.textContent = showOriginal ? "🇺🇸 영문 보기" : "🇰🇷 한글 보기";
+  toggleBtn.addEventListener("click", () => {
+    msg.extra.glm_user_show_original = !msg.extra.glm_user_show_original;
+    const textToShow = msg.extra.glm_user_show_original
+      ? msg.extra.glm_user_original
+      : msg.mes;
+    renderMessageText(mesId, textToShow, false);
+    ensureUserMessageControls(mesId);
+    getContext().saveChat?.();
+  });
+  bar.appendChild(toggleBtn);
+}
+
 function refreshAllMessages() {
   const settings = getSettings();
   if (!settings.enabled || !Array.isArray(chat)) return;
 
   for (let i = 0; i < chat.length; i++) {
     const msg = chat[i];
-    if (!msg || msg.is_user) continue;
+    if (!msg) continue;
+    if (msg.is_user) {
+      if (msg.extra?.glm_user_original) {
+        const textToShow = msg.extra.glm_user_show_original
+          ? msg.extra.glm_user_original
+          : msg.mes;
+        renderMessageText(i, textToShow, false);
+        ensureUserMessageControls(i);
+      }
+      continue;
+    }
     if (msg.extra?.glm_translation && !msg.extra?.glm_show_original) {
       renderMessageText(i, msg.extra.glm_translation, false);
     }
     ensureMessageControls(i);
   }
 }
+
+/**
+ * 실리태번 generate_interceptor: 유저 한글 인풋을 AI 전송 직전에 영어로 번역
+ */
+window.glmFtInterceptor = async function (chatArray, _contextSize, _abort, type) {
+  const settings = getSettings();
+  if (!settings.enabled || !settings.translateUserInput || !settings.profileId) return;
+  if (type === "quiet" || type === "impersonate") return;
+  if (!Array.isArray(chatArray) || chatArray.length === 0) return;
+
+  const lastIdx = chatArray.length - 1;
+  const lastMsg = chatArray[lastIdx];
+  if (!lastMsg || !lastMsg.is_user || !lastMsg.mes) return;
+  if (lastMsg.extra?.glm_user_translated) return;
+  if (lastMsg.mes.trim().startsWith("/")) return;
+  if (!/[가-힣]/.test(lastMsg.mes)) return;
+
+  const originalKo = lastMsg.mes;
+  if (!lastMsg.extra) lastMsg.extra = {};
+  lastMsg.extra.glm_user_original = originalKo;
+
+  const mesEl = getMessageElement(lastIdx);
+  const textEl = mesEl?.querySelector(".mes_text");
+  let bar = mesEl?.querySelector(".glm-ft-msg-bar");
+  if (textEl && !bar) {
+    bar = document.createElement("div");
+    bar.className = "glm-ft-msg-bar";
+    textEl.insertAdjacentElement("afterend", bar);
+  }
+  if (bar) {
+    bar.innerHTML = '<span class="glm-ft-streaming-badge">🇺🇸 영어로 번역 중...</span>';
+  }
+
+  try {
+    const translatedEn = await callConnectionProfile({
+      profileId: settings.profileId,
+      systemPrompt: buildUserInputPrompt(settings),
+      userText: originalKo,
+      stream: false,
+      temperature: 0.2,
+    });
+
+    const cleanEn = String(translatedEn || "").trim();
+    if (cleanEn) {
+      lastMsg.mes = cleanEn;
+      lastMsg.extra.glm_user_translated = true;
+      lastMsg.extra.glm_user_show_original = settings.inputDisplayMode === "ko";
+
+      const textToShow = lastMsg.extra.glm_user_show_original ? originalKo : cleanEn;
+      renderMessageText(lastIdx, textToShow, false);
+      ensureUserMessageControls(lastIdx);
+      getContext().saveChat?.();
+    } else {
+      ensureUserMessageControls(lastIdx);
+    }
+  } catch (err) {
+    console.error("[GLM Fast Translator] User input translation failed:", err);
+    toastr?.error?.(
+      err.message || "유저 인풋 번역 중 오류가 발생했습니다.",
+      "GLM Fast Translator"
+    );
+    if (bar) bar.innerHTML = "";
+  }
+};
 
 /**
  * 실리태번에 저장된 연결 프로필 목록을 드롭다운에 채우기
@@ -672,6 +838,7 @@ async function loadSettingsUI() {
   bindCheckbox("glm_ft_stream", "stream");
   bindCheckbox("glm_ft_parallel", "parallel");
   bindCheckbox("glm_ft_bilingual", "bilingualDialogue");
+  bindCheckbox("glm_ft_input_translate", "translateUserInput");
   bindCheckbox("glm_ft_protect_info", "protectInfoBlocks");
   bindCheckbox("glm_ft_remove_dashes", "removeDashes");
   bindCheckbox("glm_ft_tone_down", "toneDownMetaphors");
@@ -685,6 +852,33 @@ async function loadSettingsUI() {
   };
   bindSelect("glm_ft_bilingual_order", "bilingualOrder");
   bindSelect("glm_ft_bilingual_bracket", "bilingualBracket");
+  bindSelect("glm_ft_input_display", "inputDisplayMode");
+
+  const inputToggle = document.getElementById("glm_ft_input_translate");
+  const inputOptions = document.getElementById("glm_ft_input_options");
+  const syncInputUI = () => {
+    if (inputOptions) {
+      inputOptions.style.display = inputToggle?.checked ? "flex" : "none";
+    }
+  };
+  syncInputUI();
+  inputToggle?.addEventListener("change", syncInputUI);
+
+  const glossaryEl = document.getElementById("glm_ft_glossary");
+  if (glossaryEl) {
+    glossaryEl.value = settings.glossary || "";
+    glossaryEl.addEventListener("input", () =>
+      updateSetting("glossary", glossaryEl.value)
+    );
+  }
+
+  const forbiddenEl = document.getElementById("glm_ft_forbidden");
+  if (forbiddenEl) {
+    forbiddenEl.value = settings.forbiddenWords || "";
+    forbiddenEl.addEventListener("input", () =>
+      updateSetting("forbiddenWords", forbiddenEl.value.trim())
+    );
+  }
 
   const bilingualToggle = document.getElementById("glm_ft_bilingual");
   const bilingualOptions = document.getElementById("glm_ft_bilingual_options");
@@ -785,7 +979,17 @@ jQuery(async () => {
 
   eventSource.on(event_types.MESSAGE_UPDATED, (mesId) => {
     const msg = chat[mesId];
-    if (!msg || msg.is_user) return;
+    if (!msg) return;
+    if (msg.is_user) {
+      if (msg.extra?.glm_user_original) {
+        const textToShow = msg.extra.glm_user_show_original
+          ? msg.extra.glm_user_original
+          : msg.mes;
+        renderMessageText(mesId, textToShow, false);
+        ensureUserMessageControls(mesId);
+      }
+      return;
+    }
     if (msg.extra?.glm_translation && !msg.extra?.glm_show_original) {
       renderMessageText(mesId, msg.extra.glm_translation, false);
     }
@@ -813,7 +1017,17 @@ jQuery(async () => {
           if (mesIdAttr === null) continue;
           const mesId = Number(mesIdAttr);
           const msg = chat[mesId];
-          if (!msg || msg.is_user) continue;
+          if (!msg) continue;
+          if (msg.is_user) {
+            if (msg.extra?.glm_user_original) {
+              const textToShow = msg.extra.glm_user_show_original
+                ? msg.extra.glm_user_original
+                : msg.mes;
+              renderMessageText(mesId, textToShow, false);
+              ensureUserMessageControls(mesId);
+            }
+            continue;
+          }
           if (msg.extra?.glm_translation && !msg.extra?.glm_show_original) {
             renderMessageText(mesId, msg.extra.glm_translation, false);
           }
