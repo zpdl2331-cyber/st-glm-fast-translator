@@ -12,6 +12,7 @@ const MODULE_NAME = "glm_fast_translator";
 const DEFAULT_SETTINGS = {
   enabled: true,
   autoTranslate: true,
+  showInWandMenu: true,
   profileId: "",
   stream: true,
   parallel: false,
@@ -858,6 +859,87 @@ async function testConnection() {
   }
 }
 
+function closeSettingsModal() {
+  const overlay = document.getElementById("glm_ft_modal_overlay");
+  const cardsWrap = document.getElementById("glm_ft_cards_wrap");
+  const drawerContent = document.querySelector(".glm-ft-settings .inline-drawer-content");
+
+  if (cardsWrap && drawerContent) {
+    drawerContent.appendChild(cardsWrap);
+  }
+  overlay?.remove();
+}
+
+function openSettingsModal() {
+  if (document.getElementById("glm_ft_modal_overlay")) return;
+
+  const cardsWrap = document.getElementById("glm_ft_cards_wrap");
+  if (!cardsWrap) return;
+
+  const overlay = document.createElement("div");
+  overlay.id = "glm_ft_modal_overlay";
+  overlay.className = "glm-ft-modal-overlay";
+
+  const modal = document.createElement("div");
+  modal.className = "glm-ft-modal";
+
+  const header = document.createElement("div");
+  header.className = "glm-ft-modal-header";
+  header.innerHTML = '<span>⚡ GLM Fast Translator 설정</span>';
+
+  const closeBtn = document.createElement("button");
+  closeBtn.type = "button";
+  closeBtn.className = "glm-ft-modal-close";
+  closeBtn.textContent = "✕";
+  closeBtn.addEventListener("click", closeSettingsModal);
+  header.appendChild(closeBtn);
+
+  const body = document.createElement("div");
+  body.id = "glm_ft_modal_body";
+  body.className = "glm-ft-modal-body";
+  body.appendChild(cardsWrap);
+
+  modal.appendChild(header);
+  modal.appendChild(body);
+  overlay.appendChild(modal);
+
+  overlay.addEventListener("click", (e) => {
+    if (e.target === overlay) closeSettingsModal();
+  });
+
+  document.body.appendChild(overlay);
+}
+
+function syncWandMenuButton() {
+  const settings = getSettings();
+  const existing = document.getElementById("glm_ft_wand_btn");
+
+  if (!settings.showInWandMenu) {
+    existing?.remove();
+    return;
+  }
+
+  if (existing) return;
+
+  const menu = document.getElementById("extensionsMenu");
+  if (!menu) return;
+
+  const item = document.createElement("div");
+  item.id = "glm_ft_wand_btn";
+  item.className = "list-group-item flex-container flexGap5 interactable";
+  item.innerHTML = '<div class="fa-solid fa-bolt"></div><span>GLM 빠른 번역기</span>';
+  item.addEventListener("click", () => {
+    if (typeof jQuery !== "undefined") {
+      jQuery("#extensionsMenu").hide();
+    } else {
+      menu.style.display = "none";
+    }
+    openSettingsModal();
+  });
+
+  menu.appendChild(item);
+}
+
 async function loadSettingsUI() {
   const settingsUrl = new URL("./settings.html", import.meta.url);
   const html = await fetch(settingsUrl).then((r) => r.text());
@@ -880,6 +962,7 @@ async function loadSettingsUI() {
 
   bindCheckbox("glm_ft_enabled", "enabled");
   bindCheckbox("glm_ft_auto", "autoTranslate");
+  bindCheckbox("glm_ft_wand_menu", "showInWandMenu");
   bindCheckbox("glm_ft_stream", "stream");
   bindCheckbox("glm_ft_parallel", "parallel");
   bindCheckbox("glm_ft_bilingual", "bilingualDialogue");
@@ -985,6 +1068,12 @@ function clearCurrentChatTranslations() {
     "GLM Fast Translator"
   );
 }
+
+  document
+    .getElementById("glm_ft_wand_menu")
+    ?.addEventListener("change", syncWandMenuButton);
+
+  syncWandMenuButton();
 
   document
     .getElementById("glm_ft_test_btn")

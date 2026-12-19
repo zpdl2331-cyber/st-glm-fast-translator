@@ -201,3 +201,58 @@
 .glm-ft-streaming-lock {
   overflow-anchor: none;
 }
+
+/* 요술봉 빠른 설정 팝업 모달 */
+.glm-ft-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.glm-ft-modal {
+  width: 100%;
+  max-width: 460px;
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+  border-radius: 12px;
+  border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.2));
+  background: var(--SmartThemeChatTintColor, var(--SmartThemeBlurTintColor, #1e1e2e));
+  color: var(--SmartThemeBodyColor, inherit);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+  overflow: hidden;
+}
+
+.glm-ft-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--SmartThemeBorderColor, rgba(128, 128, 128, 0.25));
+  font-weight: 700;
+  font-size: 0.98em;
+}
+
+.glm-ft-modal-close {
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: 1.15em;
+  cursor: pointer;
+  padding: 2px 6px;
+  opacity: 0.8;
+}
+
+.glm-ft-modal-close:hover {
+  opacity: 1;
+}
+
+.glm-ft-modal-body {
+  padding: 12px;
+  overflow-y: auto;
+}
