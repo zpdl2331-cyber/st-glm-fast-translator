@@ -67,6 +67,24 @@
   border-radius: 8px;
 }
 
+.glm-ft-action-row {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 5px;
+  align-items: center;
+}
+
+.glm-ft-action-row .menu_button {
+  flex: 1 1 0;
+  min-width: 0;
+  white-space: nowrap;
+  font-size: 0.78em;
+  padding: 5px 4px;
+  border-radius: 8px;
+  justify-content: center;
+  text-align: center;
+}
+
 /* 모던 토글 스위치 항목 */
 .glm-ft-toggle-item {
   display: flex;
