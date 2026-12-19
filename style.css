@@ -217,18 +217,22 @@
 .glm-ft-modal {
   width: 100%;
   max-width: 460px;
-  max-height: 85vh;
+  max-height: 80vh;
+  max-height: 80dvh;
   display: flex;
   flex-direction: column;
   border-radius: 12px;
-  border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.2));
-  background: var(--SmartThemeChatTintColor, var(--SmartThemeBlurTintColor, #1e1e2e));
+  border: 1px solid var(--SmartThemeBorderColor, rgba(128, 128, 128, 0.35));
+  background: var(--SmartThemeBlurTintColor, #fff8f0);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   color: var(--SmartThemeBodyColor, inherit);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
   overflow: hidden;
 }
 
 .glm-ft-modal-header {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -242,10 +246,10 @@
   border: none;
   background: transparent;
   color: inherit;
-  font-size: 1.15em;
+  font-size: 1.2em;
   cursor: pointer;
-  padding: 2px 6px;
-  opacity: 0.8;
+  padding: 2px 8px;
+  opacity: 0.85;
 }
 
 .glm-ft-modal-close:hover {
@@ -253,6 +257,9 @@
 }
 
 .glm-ft-modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
   padding: 12px;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
 }
