@@ -14,6 +14,8 @@ const DEFAULT_SETTINGS = {
   enabled: true,
   autoTranslate: true,
   showInWandMenu: true,
+  showFloatingIcon: false,
+  fabPosition: null,
   soundOnComplete: false,
   profileId: "",
   stream: true,
@@ -1016,6 +1018,105 @@ async function openSettingsModal() {
   }
 }
 
+function clampFabPosition(x, y) {
+  const maxX = Math.max(8, window.innerWidth - 50);
+  const maxY = Math.max(8, window.innerHeight - 50);
+  return {
+    x: Math.min(Math.max(8, x), maxX),
+    y: Math.min(Math.max(8, y), maxY),
+  };
+}
+
+function syncFloatingIcon() {
+  const settings = getSettings();
+  const existing = document.getElementById("glm_ft_fab");
+
+  if (!settings.showFloatingIcon) {
+    existing?.remove();
+    return;
+  }
+
+  if (existing) return;
+
+  const fab = document.createElement("div");
+  fab.id = "glm_ft_fab";
+  fab.className = "glm-ft-fab";
+  fab.title = "💎 베녜 번역기 설정 열기 (드래그해서 이동)";
+  fab.textContent = "💎";
+
+  const defaultPos = {
+    x: Math.max(12, window.innerWidth - 62),
+    y: Math.max(70, Math.round(window.innerHeight * 0.65)),
+  };
+  const saved = settings.fabPosition || defaultPos;
+  const pos = clampFabPosition(saved.x, saved.y);
+  fab.style.left = `${pos.x}px`;
+  fab.style.top = `${pos.y}px`;
+
+  let isDragging = false;
+  let moved = false;
+  let startX = 0;
+  let startY = 0;
+  let origLeft = pos.x;
+  let origTop = pos.y;
+
+  fab.addEventListener("pointerdown", (e) => {
+    isDragging = true;
+    moved = false;
+    startX = e.clientX;
+    startY = e.clientY;
+    origLeft = parseFloat(fab.style.left) || pos.x;
+    origTop = parseFloat(fab.style.top) || pos.y;
+    fab.setPointerCapture?.(e.pointerId);
+  });
+
+  fab.addEventListener("pointermove", (e) => {
+    if (!isDragging) return;
+    const dx = e.clientX - startX;
+    const dy = e.clientY - startY;
+    if (!moved && Math.hypot(dx, dy) > 6) {
+      moved = true;
+    }
+    if (moved) {
+      const next = clampFabPosition(origLeft + dx, origTop + dy);
+      fab.style.left = `${next.x}px`;
+      fab.style.top = `${next.y}px`;
+    }
+  });
+
+  const finishDrag = (e) => {
+    if (!isDragging) return;
+    isDragging = false;
+    if (fab.hasPointerCapture?.(e.pointerId)) {
+      fab.releasePointerCapture(e.pointerId);
+    }
+    if (moved) {
+      updateSetting("fabPosition", {
+        x: parseFloat(fab.style.left) || pos.x,
+        y: parseFloat(fab.style.top) || pos.y,
+      });
+    } else {
+      openSettingsModal();
+    }
+  };
+
+  fab.addEventListener("pointerup", finishDrag);
+  fab.addEventListener("pointercancel", finishDrag);
+
+  window.addEventListener("resize", () => {
+    const el = document.getElementById("glm_ft_fab");
+    if (!el) return;
+    const clamped = clampFabPosition(
+      parseFloat(el.style.left) || 0,
+      parseFloat(el.style.top) || 0
+    );
+    el.style.left = `${clamped.x}px`;
+    el.style.top = `${clamped.y}px`;
+  });
+
+  document.body.appendChild(fab);
+}
+
 function syncWandMenuButton() {
   const settings = getSettings();
   const existing = document.getElementById("glm_ft_wand_btn");
@@ -1070,9 +1171,11 @@ async function loadSettingsUI() {
   bindCheckbox("glm_ft_auto", "autoTranslate");
   bindCheckbox("glm_ft_wand_menu", "showInWandMenu");
   bindCheckbox("glm_ft_sound", "soundOnComplete");
+  bindCheckbox("glm_ft_fab", "showFloatingIcon");
   document.getElementById("glm_ft_sound")?.addEventListener("change", (e) => {
     if (e.target.checked) playCompletionSound();
   });
+  document.getElementById("glm_ft_fab")?.addEventListener("change", syncFloatingIcon);
   bindCheckbox("glm_ft_stream", "stream");
   bindCheckbox("glm_ft_parallel", "parallel");
   bindCheckbox("glm_ft_bilingual", "bilingualDialogue");
@@ -1203,6 +1306,7 @@ function clearCurrentChatTranslations() {
     ?.addEventListener("change", syncWandMenuButton);
 
   syncWandMenuButton();
+  syncFloatingIcon();
 
   document
     .getElementById("glm_ft_test_btn")
