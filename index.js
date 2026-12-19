@@ -566,6 +566,23 @@ function ensureMessageControls(mesId) {
     translateMessage(mesId, true);
   });
   bar.appendChild(retranslateBtn);
+
+  if (hasTranslation) {
+    const deleteBtn = document.createElement("button");
+    deleteBtn.type = "button";
+    deleteBtn.className = "glm-ft-pill-btn";
+    deleteBtn.textContent = "🗑️ 번역 지우기";
+    deleteBtn.addEventListener("click", () => {
+      if (msg.extra) {
+        delete msg.extra.glm_translation;
+        delete msg.extra.glm_show_original;
+      }
+      renderMessageText(mesId, msg.mes, false);
+      ensureMessageControls(mesId);
+      getContext().saveChat?.();
+    });
+    bar.appendChild(deleteBtn);
+  }
 }
 
 async function translateMessage(mesId, force = false) {
