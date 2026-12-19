@@ -152,6 +152,8 @@ function extractTextChunk(item) {
   return (
     item.text ??
     item.content ??
+    item.delta ??
+    item.message?.content ??
     item.choices?.[0]?.delta?.content ??
     item.choices?.[0]?.message?.content ??
     ""
@@ -185,7 +187,7 @@ async function callConnectionProfile({
 
   const maxTokens = Math.max(1024, Math.min(4096, userText.length * 2));
 
-  const response = await service.sendRequest(
+  let response = await service.sendRequest(
     profileId,
     messages,
     maxTokens,
@@ -199,15 +201,19 @@ async function callConnectionProfile({
     { temperature: 0.3 }
   );
 
+  // 일부 실리태번 버전은 스트림 제너레이터 함수를 반환함
+  if (typeof response === "function") {
+    response = response();
+  }
+
   // 스트리밍(AsyncIterable) 응답 처리
-  if (response && Symbol.asyncIterator in Object(response)) {
+  if (response && typeof response === "object" && Symbol.asyncIterator in response) {
     let fullText = "";
     for await (const chunk of response) {
       if (signal?.aborted) break;
       const piece = extractTextChunk(chunk);
       if (!piece) continue;
 
-      // 누적 텍스트인지 델타(조각)인지 안전하게 판별
       if (fullText && piece.length >= fullText.length && piece.startsWith(fullText)) {
         fullText = piece;
       } else {
@@ -215,12 +221,41 @@ async function callConnectionProfile({
       }
       if (onDelta) onDelta(fullText);
     }
+
+    if (fullText.trim()) {
+      return fullText;
+    }
+
+    // 스트리밍 결과가 비었으면 비스트리밍으로 1회 자동 폴백
+    if (stream && !signal?.aborted) {
+      console.warn("[GLM Fast Translator] Empty stream result, falling back to non-stream.");
+      return callConnectionProfile({
+        profileId,
+        systemPrompt,
+        userText,
+        stream: false,
+        signal,
+        onDelta,
+      });
+    }
     return fullText;
   }
 
   // 비스트리밍 응답 처리
   const content = extractTextChunk(response);
-  if (onDelta) onDelta(content);
+  if (!content && stream && !signal?.aborted) {
+    console.warn("[GLM Fast Translator] Unexpected stream response shape, falling back:", response);
+    return callConnectionProfile({
+      profileId,
+      systemPrompt,
+      userText,
+      stream: false,
+      signal,
+      onDelta,
+    });
+  }
+
+  if (onDelta && content) onDelta(content);
   return content;
 }
 
@@ -415,9 +450,18 @@ async function translateMessage(mesId, force = false) {
       msg.extra.glm_show_original = false;
       renderMessageText(mesId, translated, false);
       getContext().saveChat?.();
+    } else if (!controller.signal.aborted) {
+      toastr?.warning?.(
+        "번역 결과가 비어 있습니다. (연결 프로필 모델의 응답을 확인해 주세요)",
+        "GLM Fast Translator"
+      );
+      renderMessageText(mesId, msg.mes, false);
     }
   } catch (err) {
-    if (err.name !== "AbortError") {
+    if (err.name === "AbortError" && controller.signal.aborted) {
+      // 사용자가 직접 중지 버튼을 누른 경우
+      renderMessageText(mesId, msg.mes, false);
+    } else {
       console.error("[GLM Fast Translator]", err);
       toastr?.error?.(err.message || "번역 중 오류가 발생했습니다.", "GLM Fast Translator");
       renderMessageText(mesId, msg.mes, false);
@@ -486,7 +530,12 @@ async function testConnection() {
       stream: settings.stream,
     });
     const elapsed = ((performance.now() - start) / 1000).toFixed(2);
-    if (statusEl) statusEl.textContent = `성공 (${elapsed}초): ${String(out).trim()}`;
+    const trimmed = String(out || "").trim();
+    if (statusEl) {
+      statusEl.textContent = trimmed
+        ? `성공 (${elapsed}초): ${trimmed}`
+        : `응답이 비어 있음 (${elapsed}초) - 스트리밍 끄고 다시 테스트해 보세요`;
+    }
   } catch (err) {
     console.error("[GLM Fast Translator] Test failed:", err);
     if (statusEl) statusEl.textContent = `실패: ${err.message}`;
