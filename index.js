@@ -1385,7 +1385,7 @@ function syncWandMenuButton() {
   const item = document.createElement("div");
   item.id = "glm_ft_wand_btn";
   item.className = "list-group-item flex-container flexGap5 interactable";
-  item.innerHTML = '<div class="fa-solid fa-gem"></div><span>💎 베녜 번역기</span>';
+  item.innerHTML = '<div style="width:1.25em; text-align:center;">💎</div><span>베녜 번역기</span>';
   item.addEventListener("click", () => {
     if (typeof jQuery !== "undefined") {
       jQuery("#extensionsMenu").hide();
