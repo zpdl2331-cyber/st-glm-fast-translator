@@ -1,12 +1,12 @@
 {
-  "display_name": "GLM Fast Translator",
+  "display_name": "💎 베녜 번역기",
   "loading_order": 10,
   "requires": [],
   "optional": [],
   "js": "index.js",
   "css": "style.css",
   "generate_interceptor": "glmFtInterceptor",
-  "author": "Custom",
-  "version": "0.1.0",
-  "homePage": ""
+  "author": "Made with 💎",
+  "version": "1.0.0",
+  "homePage": "https://github.com/zpdl2331-cyber/st-glm-fast-translator"
 }

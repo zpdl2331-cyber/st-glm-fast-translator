@@ -29,6 +29,8 @@ const DEFAULT_SETTINGS = {
   glmFilter: true,
   compressNarration: false,
   customRule: "",
+  useCustomPrompt: false,
+  customPrompt: "",
 };
 
 const activeControllers = new Map();
@@ -170,13 +172,38 @@ function preprocessGlmText(text, settings) {
  * 젬마(Gemma) 등 경량 모델에 최적화된 짧고 명확한 번역+윤문 시스템 프롬프트
  */
 function buildSystemPrompt(settings, previousContext = "") {
-  const rules = [
-    "Translate the English roleplay/novel text into natural, modern, fluent Korean.",
-    "Write like a skilled Korean novelist. Never translate English verbs or adjectives word-for-word when they sound awkward in Korean; choose vivid, natural Korean expressions that fit the scene.",
-    "For dialogue, use natural everyday spoken Korean (구어체). NEVER use stiff/archaic translation endings like '~더군', '~보군', '~않겠어', '~하네', '~로군' unless the character is explicitly elderly or historical.",
-    "Keep speech levels (반말/존댓말) consistent within the response, and preserve Markdown formatting (*italics*, quotes, line breaks).",
-    "Output ONLY the Korean translation. Never add explanations, notes, or English text outside dialogue. NEVER invent or insert new narration, actions, or dialogue that do not exist in the source text.",
-  ];
+  const rules = [];
+
+  if (settings.useCustomPrompt && settings.customPrompt?.trim()) {
+    rules.push(settings.customPrompt.trim());
+  } else {
+    rules.push(
+      "Translate the English roleplay/novel text into natural, modern, fluent Korean.",
+      "Write like a skilled Korean novelist. Never translate English verbs or adjectives word-for-word when they sound awkward in Korean; choose vivid, natural Korean expressions that fit the scene.",
+      "For dialogue, use natural everyday spoken Korean (구어체). NEVER use stiff/archaic translation endings like '~더군', '~보군', '~않겠어', '~하네', '~로군' unless the character is explicitly elderly or historical.",
+      "Keep speech levels (반말/존댓말) consistent within the response, and preserve Markdown formatting (*italics*, quotes, line breaks).",
+      "Output ONLY the Korean translation. Never add explanations, notes, or English text outside dialogue. NEVER invent or insert new narration, actions, or dialogue that do not exist in the source text."
+    );
+
+    if (settings.glmFilter) {
+      rules.push(
+        "NEVER use em-dashes (—) or en-dashes (–) in Korean text. Use natural Korean commas, periods, or '...' for interrupted speech. If an English sentence cuts off mid-clause (e.g. 'make me —'), phrase it smoothly so '...' lands naturally at the END of the Korean clause without leaving an awkward blank in the middle."
+      );
+      rules.push(
+        "Do NOT translate English idioms, quirky metaphors, or roundabout sentences literally (e.g., avoid awkward literal phrases like 'doing that thing streets do' or 'listed terms and conditions'). Rewrite them into clear, natural Korean meaning so a Korean reader understands instantly without effort."
+      );
+    }
+
+    if (settings.compressNarration) {
+      rules.push(
+        "Keep all dialogue 100% intact, but trim redundant inner monologues and repetitive descriptions in narration by ~20% for brisk pacing."
+      );
+    }
+
+    if (settings.customRule && settings.customRule.trim()) {
+      rules.push(`Additional style rule: ${settings.customRule.trim()}`);
+    }
+  }
 
   if (settings.bilingualDialogue) {
     const openB = settings.bilingualBracket === "round" ? "(" : "[";
@@ -201,21 +228,6 @@ function buildSystemPrompt(settings, previousContext = "") {
     );
   }
 
-  if (settings.glmFilter) {
-    rules.push(
-      "NEVER use em-dashes (—) or en-dashes (–) in Korean text. Use natural Korean commas, periods, or '...' for interrupted speech. If an English sentence cuts off mid-clause (e.g. 'make me —'), phrase it smoothly so '...' lands naturally at the END of the Korean clause without leaving an awkward blank in the middle."
-    );
-    rules.push(
-      "Do NOT translate English idioms, quirky metaphors, or roundabout sentences literally (e.g., avoid awkward literal phrases like 'doing that thing streets do' or 'listed terms and conditions'). Rewrite them into clear, natural Korean meaning so a Korean reader understands instantly without effort."
-    );
-  }
-
-  if (settings.compressNarration) {
-    rules.push(
-      "Keep all dialogue 100% intact, but trim redundant inner monologues and repetitive descriptions in narration by ~20% for brisk pacing."
-    );
-  }
-
   const glossaryItems = parseGlossary(settings.glossary);
   if (glossaryItems.length > 0) {
     const pairs = glossaryItems.map((item) => `${item.src} -> ${item.dst}`);
@@ -226,10 +238,6 @@ function buildSystemPrompt(settings, previousContext = "") {
     rules.push(
       `FORBIDDEN Korean words/phrases (NEVER output any of these): ${settings.forbiddenWords.trim()}`
     );
-  }
-
-  if (settings.customRule && settings.customRule.trim()) {
-    rules.push(`Additional style rule: ${settings.customRule.trim()}`);
   }
 
   if (previousContext) {
@@ -490,7 +498,7 @@ function ensureMessageControls(mesId) {
 
     const badge = document.createElement("span");
     badge.className = "glm-ft-streaming-badge";
-    badge.textContent = "번역 중...";
+    badge.textContent = "💎 번역 중...";
     bar.appendChild(badge);
     return;
   }
@@ -515,7 +523,7 @@ function ensureMessageControls(mesId) {
   const retranslateBtn = document.createElement("button");
   retranslateBtn.type = "button";
   retranslateBtn.className = "glm-ft-pill-btn";
-  retranslateBtn.textContent = hasTranslation ? "🔄 재번역" : "⚡ 번역하기";
+  retranslateBtn.textContent = hasTranslation ? "🔄 재번역" : "💎 번역하기";
   retranslateBtn.addEventListener("click", () => {
     translateMessage(mesId, true);
   });
@@ -913,7 +921,7 @@ async function testConnection() {
     const out = await callConnectionProfile({
       profileId: settings.profileId,
       systemPrompt: "Translate to natural Korean. Output only the translation.",
-      userText: "The rain tapped softly against the window.",
+      userText: "The bayou rain tapped softly against the window.",
       stream: settings.stream,
     });
     const elapsed = ((performance.now() - start) / 1000).toFixed(2);
@@ -967,7 +975,7 @@ function syncWandMenuButton() {
   const item = document.createElement("div");
   item.id = "glm_ft_wand_btn";
   item.className = "list-group-item flex-container flexGap5 interactable";
-  item.innerHTML = '<div class="fa-solid fa-bolt"></div><span>GLM 빠른 번역기</span>';
+  item.innerHTML = '<div class="fa-solid fa-gem"></div><span>💎 베녜 번역기</span>';
   item.addEventListener("click", () => {
     if (typeof jQuery !== "undefined") {
       jQuery("#extensionsMenu").hide();
@@ -1009,6 +1017,7 @@ async function loadSettingsUI() {
   bindCheckbox("glm_ft_input_translate", "translateUserInput");
   bindCheckbox("glm_ft_glm_filter", "glmFilter");
   bindCheckbox("glm_ft_compress", "compressNarration");
+  bindCheckbox("glm_ft_use_custom_prompt", "useCustomPrompt");
 
   const bindSelect = (id, key) => {
     const el = document.getElementById(id);
@@ -1061,6 +1070,24 @@ async function loadSettingsUI() {
     customRuleEl.value = settings.customRule || "";
     customRuleEl.addEventListener("input", () =>
       updateSetting("customRule", customRuleEl.value.trim())
+    );
+  }
+
+  const useCustomPromptToggle = document.getElementById("glm_ft_use_custom_prompt");
+  const customPromptBox = document.getElementById("glm_ft_custom_prompt_box");
+  const syncCustomPromptUI = () => {
+    if (customPromptBox) {
+      customPromptBox.style.display = useCustomPromptToggle?.checked ? "flex" : "none";
+    }
+  };
+  syncCustomPromptUI();
+  useCustomPromptToggle?.addEventListener("change", syncCustomPromptUI);
+
+  const customPromptEl = document.getElementById("glm_ft_custom_prompt");
+  if (customPromptEl) {
+    customPromptEl.value = settings.customPrompt || "";
+    customPromptEl.addEventListener("input", () =>
+      updateSetting("customPrompt", customPromptEl.value)
     );
   }
 
