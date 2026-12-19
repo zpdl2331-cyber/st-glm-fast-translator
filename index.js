@@ -581,6 +581,15 @@ function ensureMessageControls(mesId) {
   bar.appendChild(retranslateBtn);
 
   if (hasTranslation) {
+    const editBtn = document.createElement("button");
+    editBtn.type = "button";
+    editBtn.className = "glm-ft-pill-btn";
+    editBtn.textContent = "✏️ 수정";
+    editBtn.addEventListener("click", () => {
+      openTranslationEditor(mesId);
+    });
+    bar.appendChild(editBtn);
+
     const deleteBtn = document.createElement("button");
     deleteBtn.type = "button";
     deleteBtn.className = "glm-ft-pill-btn";
@@ -589,12 +598,86 @@ function ensureMessageControls(mesId) {
       if (msg.extra) {
         delete msg.extra.glm_translation;
         delete msg.extra.glm_show_original;
+        delete msg.extra.glm_source_text;
       }
       renderMessageText(mesId, msg.mes, false);
       ensureMessageControls(mesId);
       getContext().saveChat?.();
     });
     bar.appendChild(deleteBtn);
+  }
+}
+
+/**
+ * 번역본 전용 수정 팝업 (영어 원문은 건드리지 않음)
+ */
+async function openTranslationEditor(mesId) {
+  const msg = chat[mesId];
+  if (!msg || !msg.extra?.glm_translation) return;
+
+  const wrap = document.createElement("div");
+  wrap.style.textAlign = "left";
+  wrap.style.display = "flex";
+  wrap.style.flexDirection = "column";
+  wrap.style.gap = "8px";
+
+  const quickRow = document.createElement("div");
+  quickRow.className = "glm-ft-inline";
+
+  const findInput = document.createElement("input");
+  findInput.type = "text";
+  findInput.className = "text_pole";
+  findInput.placeholder = "찾을 단어";
+
+  const replaceInput = document.createElement("input");
+  replaceInput.type = "text";
+  replaceInput.className = "text_pole";
+  replaceInput.placeholder = "바꿀 단어";
+
+  const replaceBtn = document.createElement("button");
+  replaceBtn.type = "button";
+  replaceBtn.className = "menu_button";
+  replaceBtn.textContent = "바꾸기";
+  replaceBtn.style.whiteSpace = "nowrap";
+
+  quickRow.appendChild(findInput);
+  quickRow.appendChild(replaceInput);
+  quickRow.appendChild(replaceBtn);
+
+  const textarea = document.createElement("textarea");
+  textarea.className = "text_pole";
+  textarea.rows = 12;
+  textarea.style.width = "100%";
+  textarea.style.lineHeight = "1.5";
+  textarea.value = msg.extra.glm_translation;
+
+  replaceBtn.addEventListener("click", () => {
+    const target = findInput.value;
+    if (!target) return;
+    textarea.value = textarea.value.replaceAll(target, replaceInput.value);
+    findInput.value = "";
+    replaceInput.value = "";
+  });
+
+  wrap.appendChild(quickRow);
+  wrap.appendChild(textarea);
+
+  const confirmed = await callGenericPopup(wrap, POPUP_TYPE.CONFIRM, "", {
+    wide: true,
+    large: true,
+    okButton: "저장",
+    cancelButton: "취소",
+  });
+
+  if (confirmed) {
+    const updated = textarea.value.trim();
+    if (updated) {
+      msg.extra.glm_translation = updated;
+      msg.extra.glm_show_original = false;
+      renderMessageText(mesId, updated, false);
+      ensureMessageControls(mesId);
+      getContext().saveChat?.();
+    }
   }
 }
 
@@ -763,6 +846,7 @@ async function translateMessage(mesId, force = false) {
       if (!msg.extra) msg.extra = {};
       msg.extra.glm_translation = translated;
       msg.extra.glm_show_original = false;
+      msg.extra.glm_source_text = msg.mes;
       renderMessageText(mesId, translated, false);
       getContext().saveChat?.();
       if (settings.soundOnComplete) {
@@ -1404,6 +1488,25 @@ jQuery(async () => {
       }
       return;
     }
+
+    // inSTead(통제광) 등 외부 확장이 영어 원문(msg.mes)을 수정했는지 감지
+    if (
+      msg.extra?.glm_translation &&
+      msg.extra?.glm_source_text &&
+      msg.extra.glm_source_text !== msg.mes
+    ) {
+      delete msg.extra.glm_translation;
+      delete msg.extra.glm_show_original;
+      delete msg.extra.glm_source_text;
+      const settings = getSettings();
+      if (settings.enabled && settings.autoTranslate) {
+        translateMessage(mesId, true);
+        return;
+      }
+      ensureMessageControls(mesId);
+      return;
+    }
+
     if (msg.extra?.glm_translation && !msg.extra?.glm_show_original) {
       renderMessageText(mesId, msg.extra.glm_translation, false);
     }
