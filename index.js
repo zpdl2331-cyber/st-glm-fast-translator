@@ -182,15 +182,15 @@ function buildSystemPrompt(settings, previousContext = "") {
     const closeB = settings.bilingualBracket === "round" ? ")" : "]";
     const example =
       settings.bilingualOrder === "ko_first"
-        ? `"여섯 번이나 말했어. ${openB}Six times.${closeB}"`
-        : `"Six times. ${openB}여섯 번이나 말했어.${closeB}"`;
+        ? `"너 안 못생겼어. 평범하지도 않고. ${openB}You're not ugly. You're not plain.${closeB}"`
+        : `"You're not ugly. You're not plain. ${openB}너 안 못생겼어. 평범하지도 않고.${closeB}"`;
     const orderDesc =
       settings.bilingualOrder === "ko_first"
-        ? `Korean translation first, followed by the exact original English sentence in ${openB}...${closeB}`
-        : `exact original English sentence first, followed by its Korean translation in ${openB}...${closeB}`;
+        ? `the ENTIRE Korean translation of that quote first, followed by the ENTIRE exact original English speech in ${openB}...${closeB}`
+        : `the ENTIRE exact original English speech inside that quote first, followed by its ENTIRE Korean translation in ${openB}...${closeB}`;
 
     rules.push(
-      `BILINGUAL DIALOGUE MODE: Keep narration (outside quotes) in Korean only. For every spoken dialogue inside quotation marks ("..."), output ${orderDesc} inside the quotes. Keep the original English untouched. Example: ${example}`
+      `BILINGUAL DIALOGUE MODE: Keep narration (outside quotes) in Korean only. For each pair of quotation marks ("..."), keep ${orderDesc} inside the quotes. NEVER split or interleave translations sentence-by-sentence inside one quote. Example: ${example}`
     );
   }
 
@@ -558,12 +558,21 @@ async function translateMessage(mesId, force = false) {
   let lastRenderTime = 0;
   let hasScrolledToTop = false;
   const results = new Array(chunks.length).fill("");
+  const chunkDone = new Array(chunks.length).fill(false);
 
   const scheduleRender = (forceNow = false) => {
     const now = performance.now();
     if (!forceNow && now - lastRenderTime < 120) return;
     lastRenderTime = now;
-    const combined = restoreInfoBlocks(results.filter(Boolean).join("\n\n"), infoBlocks);
+
+    // 병렬 모드에서도 화면에는 1번 -> 2번 -> 3번 순서대로만 노출해 글자 춤춤(출렁임) 방지
+    const visibleParts = [];
+    for (let i = 0; i < chunks.length; i++) {
+      if (results[i]) visibleParts.push(results[i]);
+      if (!chunkDone[i]) break;
+    }
+
+    const combined = restoreInfoBlocks(visibleParts.join("\n\n"), infoBlocks);
     if (combined) {
       if (!hasScrolledToTop && mesEl) {
         hasScrolledToTop = true;
@@ -594,6 +603,7 @@ async function translateMessage(mesId, force = false) {
         },
       });
       results[0] = finalText;
+      chunkDone[0] = true;
     } else {
       await Promise.all(
         chunks.map((chunk, idx) => {
@@ -612,7 +622,8 @@ async function translateMessage(mesId, force = false) {
             },
           }).then((doneText) => {
             results[idx] = doneText;
-            scheduleRender(false);
+            chunkDone[idx] = true;
+            scheduleRender(true);
           });
         })
       );
