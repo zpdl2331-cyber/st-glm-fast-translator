@@ -222,7 +222,9 @@ function buildSystemPrompt(settings, previousContext = "") {
       "Write like a skilled Korean novelist. Never translate English verbs or adjectives word-for-word when they sound awkward in Korean; choose vivid, natural Korean expressions that fit the scene.",
       "For dialogue, use natural everyday spoken Korean (구어체). NEVER use stiff/archaic translation endings like '~더군', '~보군', '~거군', '~않겠어', '~하네', '~로군' unless the character is explicitly elderly or historical.",
       "Keep speech levels (반말/존댓말) consistent within the response, and preserve Markdown formatting (*italics*, quotes, line breaks).",
-      "Output ONLY the Korean translation. Never add explanations, notes, or English text outside dialogue. NEVER invent or insert new narration, actions, or dialogue that do not exist in the source text."
+      settings.bilingualDialogue
+        ? "Output ONLY the translated text with bilingual dialogue. For narration outside quotation marks, use Korean only. Never add explanations, notes, or invent new narration, actions, or dialogue that do not exist in the source text."
+        : "Output ONLY the Korean translation. Never add explanations, notes, or English text outside dialogue. NEVER invent or insert new narration, actions, or dialogue that do not exist in the source text."
     );
 
     if (settings.glmFilter) {
@@ -282,7 +284,7 @@ function buildSystemPrompt(settings, previousContext = "") {
         : `the ENTIRE exact original English speech inside that quote first, followed by its ENTIRE Korean translation in ${openB}...${closeB}`;
 
     rules.push(
-      `CRITICAL BILINGUAL DIALOGUE MODE (DO NOT SKIP ANY QUOTE): Keep narration (outside quotes) in Korean only. For EVERY pair of quotation marks ("..."), put ${orderDesc} inside the quotes. NEVER split or interleave translations sentence-by-sentence inside one quote, and NEVER output Korean-only dialogue. Follow this exact format: ${example}`
+      `CRITICAL BILINGUAL DIALOGUE MODE (DO NOT SKIP ANY SPOKEN QUOTE): Keep narration (outside quotes) in Korean only. For EVERY pair of quotation marks ("..."), even when multiple quotes appear in the same paragraph or a quote is long, put ${orderDesc} inside the quotes. NEVER split or interleave translations sentence-by-sentence inside one quote, and NEVER output Korean-only dialogue. Follow this exact format: ${example}`
     );
   }
 
@@ -461,13 +463,30 @@ async function callConnectionProfile({
 
 function isMissingBilingual(sourceChunk, translatedChunk, settings) {
   if (!settings.bilingualDialogue || !translatedChunk) return false;
-  // 원문에 실제 대사("...")가 없으면 검사 생략
-  if (!/"[^"\n]{2,}"/.test(sourceChunk)) return false;
-  const hasBracket =
+  // 원문에서 실제 문장형 대사(2단어 이상 또는 12자 이상)만 추출해 검사 (단순 강조용 단어 따옴표 제외)
+  const rawQuotes = sourceChunk.match(/"([^"\n]+)"/g) || [];
+  const sourceDialogues = rawQuotes.filter((q) => {
+    const inner = q.slice(1, -1).trim();
+    if (!inner || /__GLM_INFOBLOCK_\d+__/.test(inner)) return false;
+    return /\s/.test(inner) || inner.length >= 12;
+  });
+  if (sourceDialogues.length === 0) return false;
+
+  const bracketRe =
     settings.bilingualBracket === "round"
-      ? /\([^)\n]+\)/.test(translatedChunk)
-      : /\[[^\]\n]+\]/.test(translatedChunk);
-  return !hasBracket;
+      ? /\([^)\n]+\)/
+      : /\[[^\]\n]+\]/;
+  const translatedQuotes = translatedChunk.match(/"([^"\n]+)"/g) || [];
+  const bilingualCount = translatedQuotes.filter((q) => {
+    const inner = q.slice(1, -1);
+    return bracketRe.test(inner) && /[가-힣]/.test(inner) && /[A-Za-z]/.test(inner);
+  }).length;
+
+  if (bilingualCount === 0) return true;
+  if (sourceDialogues.length >= 2 && bilingualCount < Math.ceil(sourceDialogues.length * 0.6)) {
+    return true;
+  }
+  return false;
 }
 
 /**
@@ -826,18 +845,23 @@ async function translateMessage(mesId, force = false) {
 
   const scheduleRender = (forceNow = false) => {
     const now = performance.now();
-    if (!forceNow && now - lastRenderTime < 120) return;
+    if (!forceNow && now - lastRenderTime < 260) return;
     lastRenderTime = now;
 
-    // 병렬 모드에서도 화면에는 1번 -> 2번 -> 3번 순서대로만 노출해 글자 춤춤(출렁임) 방지
+    // 병렬 모드에서도 화면에는 1번 -> 2번 -> 3번 순서대로만 노출해 글자 출렁임 방지
     const visibleParts = [];
     for (let i = 0; i < chunks.length; i++) {
       if (results[i]) visibleParts.push(results[i]);
       if (!chunkDone[i]) break;
     }
 
-    const combined = restoreInfoBlocks(visibleParts.join("\n\n"), infoBlocks);
-    if (combined) {
+    // 스트리밍 중에는 무거운 상태창 HTML 복원 대신 순수 번역문만 가볍게 표시하고, 완료 후 한 번에 복원
+    const streamPreviewText = visibleParts
+      .join("\n\n")
+      .replace(/__GLM_INFOBLOCK_\d+__/g, "")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+    if (streamPreviewText) {
       if (!hasScrolledToTop && mesEl) {
         hasScrolledToTop = true;
         const chatEl = document.getElementById("chat");
@@ -851,7 +875,7 @@ async function translateMessage(mesId, force = false) {
         }
         if (window.scrollY > 0) window.scrollTo(0, 0);
       }
-      renderMessageText(mesId, combined, true);
+      renderMessageText(mesId, streamPreviewText, true);
     }
   };
 
