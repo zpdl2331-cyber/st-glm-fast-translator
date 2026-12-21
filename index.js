@@ -197,9 +197,9 @@ function cleanDashesInSegment(segment) {
 function preprocessGlmText(text, settings) {
   if (!text || !settings.glmFilter) return text;
 
-  // 한영병기 모드일 때는 큰따옴표("...") 안의 영어 원문 대시는 그대로 보존하고 지문만 정리
+  // 한영병기 모드일 때는 큰따옴표("..." / “...”) 안의 영어 원문 대시는 그대로 보존하고 지문만 정리
   if (settings.bilingualDialogue) {
-    return text.replace(/([^"]+)|("[^"]*")/g, (match, narration, dialogue) => {
+    return text.replace(/([^"“”]+)|("[^"]*"|“[^”]*”)/g, (match, narration, dialogue) => {
       if (dialogue) return dialogue;
       return cleanDashesInSegment(narration);
     });
@@ -437,6 +437,7 @@ async function callConnectionProfile({
         userText,
         stream: false,
         signal,
+        temperature,
         onDelta,
       });
     }
@@ -453,6 +454,7 @@ async function callConnectionProfile({
       userText,
       stream: false,
       signal,
+      temperature,
       onDelta,
     });
   }
@@ -463,8 +465,8 @@ async function callConnectionProfile({
 
 function isMissingBilingual(sourceChunk, translatedChunk, settings) {
   if (!settings.bilingualDialogue || !translatedChunk) return false;
-  // 원문에서 실제 문장형 대사(2단어 이상 또는 12자 이상)만 추출해 검사 (단순 강조용 단어 따옴표 제외)
-  const rawQuotes = sourceChunk.match(/"([^"\n]+)"/g) || [];
+  // 원문에서 실제 문장형 대사(2단어 이상 또는 12자 이상, 직선/스마트 따옴표 모두 지원)만 추출해 검사
+  const rawQuotes = sourceChunk.match(/"([^"\n]+)"|“([^”\n]+)”/g) || [];
   const sourceDialogues = rawQuotes.filter((q) => {
     const inner = q.slice(1, -1).trim();
     if (!inner || /__GLM_INFOBLOCK_\d+__/.test(inner)) return false;
@@ -476,7 +478,7 @@ function isMissingBilingual(sourceChunk, translatedChunk, settings) {
     settings.bilingualBracket === "round"
       ? /\([^)\n]+\)/
       : /\[[^\]\n]+\]/;
-  const translatedQuotes = translatedChunk.match(/"([^"\n]+)"/g) || [];
+  const translatedQuotes = translatedChunk.match(/"([^"\n]+)"|“([^”\n]+)”/g) || [];
   const bilingualCount = translatedQuotes.filter((q) => {
     const inner = q.slice(1, -1);
     return bracketRe.test(inner) && /[가-힣]/.test(inner) && /[A-Za-z]/.test(inner);
@@ -497,7 +499,7 @@ function normalizeBilingualOrder(text, settings) {
   const openB = settings.bilingualBracket === "round" ? "(" : "[";
   const closeB = settings.bilingualBracket === "round" ? ")" : "]";
 
-  return text.replace(/"([^"\n]+)"/g, (full, inner) => {
+  return text.replace(/(["“])([^"”\n]+)(["”])/g, (full, openQ, inner, closeQ) => {
     const trimmed = inner.trim();
     if (!trimmed.endsWith(closeB)) return full;
 
@@ -537,7 +539,7 @@ function normalizeBilingualOrder(text, settings) {
       innerHasKo;
 
     if (shouldFlipToEnFirst || shouldFlipToKoFirst) {
-      return `"${innerPart} ${openB}${outerPart}${closeB}"`;
+      return `${openQ}${innerPart} ${openB}${outerPart}${closeB}${closeQ}`;
     }
     return full;
   });
@@ -819,6 +821,7 @@ async function translateMessage(mesId, force = false) {
 
   const controller = new AbortController();
   activeControllers.set(mesId, controller);
+  const isCurrentRun = () => activeControllers.get(mesId) === controller;
   ensureMessageControls(mesId);
 
   const mesEl = getMessageElement(mesId);
@@ -862,6 +865,7 @@ async function translateMessage(mesId, force = false) {
       .replace(/\n{3,}/g, "\n\n")
       .trim();
     if (streamPreviewText) {
+      if (!isCurrentRun() || controller.signal.aborted) return;
       if (!hasScrolledToTop && mesEl) {
         hasScrolledToTop = true;
         const chatEl = document.getElementById("chat");
@@ -873,14 +877,17 @@ async function translateMessage(mesId, force = false) {
             chatEl.scrollTo({ top: Math.max(0, targetTop), behavior: "smooth" });
           }
         }
-        if (window.scrollY > 0) window.scrollTo(0, 0);
       }
       renderMessageText(mesId, streamPreviewText, true);
     }
   };
 
+  const BILINGUAL_RETRY_NOTE =
+    "\n[RETRY WARNING: Your previous output missed bilingual English+Korean formatting on one or more dialogue quotes. This time, you MUST include BOTH the original English speech AND Korean translation inside EVERY SINGLE dialogue quote.]";
+
   try {
     const temp = force ? 0.35 : 0.2;
+    const retryTemp = Math.min(temp + 0.15, 0.6);
     if (chunks.length === 1) {
       const systemPrompt = buildSystemPrompt(settings);
       const finalText = await callConnectionProfile({
@@ -891,18 +898,19 @@ async function translateMessage(mesId, force = false) {
         signal: controller.signal,
         temperature: temp,
         onDelta: (partial) => {
+          if (!isCurrentRun() || controller.signal.aborted) return;
           results[0] = partial;
           scheduleRender(false);
         },
       });
-      if (isMissingBilingual(chunks[0], finalText, settings) && !controller.signal.aborted) {
+      if (isMissingBilingual(chunks[0], finalText, settings) && !controller.signal.aborted && isCurrentRun()) {
         const retried = await callConnectionProfile({
           profileId: settings.profileId,
-          systemPrompt,
+          systemPrompt: systemPrompt + BILINGUAL_RETRY_NOTE,
           userText: chunks[0],
           stream: false,
           signal: controller.signal,
-          temperature: temp,
+          temperature: retryTemp,
         });
         if (retried && !isMissingBilingual(chunks[0], retried, settings)) {
           results[0] = retried;
@@ -926,19 +934,20 @@ async function translateMessage(mesId, force = false) {
             signal: controller.signal,
             temperature: temp,
             onDelta: (partial) => {
+              if (!isCurrentRun() || controller.signal.aborted) return;
               results[idx] = partial;
               scheduleRender(false);
             },
           });
 
-          if (isMissingBilingual(chunk, doneText, settings) && !controller.signal.aborted) {
+          if (isMissingBilingual(chunk, doneText, settings) && !controller.signal.aborted && isCurrentRun()) {
             const retried = await callConnectionProfile({
               profileId: settings.profileId,
-              systemPrompt,
+              systemPrompt: systemPrompt + BILINGUAL_RETRY_NOTE,
               userText: chunk,
               stream: false,
               signal: controller.signal,
-              temperature: temp,
+              temperature: retryTemp,
             });
             if (retried && !isMissingBilingual(chunk, retried, settings)) {
               doneText = retried;
@@ -951,6 +960,8 @@ async function translateMessage(mesId, force = false) {
         })
       );
     }
+
+    if (!isCurrentRun() || controller.signal.aborted) return;
 
     const rawJoined = results.join("\n\n").trim();
     const normalized = normalizeBilingualOrder(rawJoined, settings);
@@ -973,6 +984,7 @@ async function translateMessage(mesId, force = false) {
       renderMessageText(mesId, msg.mes, false);
     }
   } catch (err) {
+    if (!isCurrentRun()) return;
     if (err.name === "AbortError" && controller.signal.aborted) {
       // 사용자가 직접 중지 버튼을 누른 경우
       renderMessageText(mesId, msg.mes, false);
@@ -982,13 +994,14 @@ async function translateMessage(mesId, force = false) {
       renderMessageText(mesId, msg.mes, false);
     }
   } finally {
-    if (textEl) {
-      textEl.style.minHeight = "";
-      textEl.classList.remove("glm-ft-streaming-lock");
+    if (isCurrentRun()) {
+      if (textEl) {
+        textEl.style.minHeight = "";
+        textEl.classList.remove("glm-ft-streaming-lock");
+      }
+      activeControllers.delete(mesId);
+      ensureMessageControls(mesId);
     }
-    if (window.scrollY > 0) window.scrollTo(0, 0);
-    activeControllers.delete(mesId);
-    ensureMessageControls(mesId);
   }
 }
 
@@ -1378,16 +1391,19 @@ function syncFloatingIcon() {
   fab.addEventListener("pointerup", finishDrag);
   fab.addEventListener("pointercancel", finishDrag);
 
-  window.addEventListener("resize", () => {
-    const el = document.getElementById("glm_ft_floating_btn");
-    if (!el) return;
-    const clamped = clampFabPosition(
-      parseFloat(el.style.left) || 0,
-      parseFloat(el.style.top) || 0
-    );
-    el.style.left = `${clamped.x}px`;
-    el.style.top = `${clamped.y}px`;
-  });
+  if (!window.__glmFtFabResizeBound) {
+    window.__glmFtFabResizeBound = true;
+    window.addEventListener("resize", () => {
+      const el = document.getElementById("glm_ft_floating_btn");
+      if (!el) return;
+      const clamped = clampFabPosition(
+        parseFloat(el.style.left) || 0,
+        parseFloat(el.style.top) || 0
+      );
+      el.style.left = `${clamped.x}px`;
+      el.style.top = `${clamped.y}px`;
+    });
+  }
 
   document.body.appendChild(fab);
 }
@@ -1553,9 +1569,14 @@ function clearCurrentChatTranslations() {
   for (let i = 0; i < chat.length; i++) {
     const msg = chat[i];
     if (!msg || !msg.extra) continue;
-    if (msg.extra.glm_translation !== undefined || msg.extra.glm_show_original !== undefined) {
+    if (
+      msg.extra.glm_translation !== undefined ||
+      msg.extra.glm_show_original !== undefined ||
+      msg.extra.glm_source_text !== undefined
+    ) {
       delete msg.extra.glm_translation;
       delete msg.extra.glm_show_original;
+      delete msg.extra.glm_source_text;
       clearedCount++;
       if (!msg.is_user && msg.mes) {
         renderMessageText(i, msg.mes, false);
@@ -1653,8 +1674,9 @@ jQuery(async () => {
   if (event_types.MESSAGE_SWIPED) {
     eventSource.on(event_types.MESSAGE_SWIPED, (mesId) => {
       setTimeout(() => {
+        if (activeControllers.has(mesId)) return;
         const msg = chat[mesId];
-        if (!msg || msg.is_user) return;
+        if (!msg || msg.is_user || !msg.mes?.trim()) return;
         if (msg.extra?.glm_source_text !== msg.mes) {
           if (msg.extra) {
             delete msg.extra.glm_translation;
