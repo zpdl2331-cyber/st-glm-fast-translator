@@ -635,8 +635,9 @@ function ensureMessageControls(mesId) {
     toggleBtn.className = `glm-ft-pill-btn ${!showOriginal ? "active" : ""}`;
     toggleBtn.textContent = showOriginal ? "🇰🇷 번역 보기" : "🇺🇸 원문 보기";
     toggleBtn.addEventListener("click", () => {
-      msg.extra.glm_show_original = !msg.extra.glm_show_original;
-      const textToShow = msg.extra.glm_show_original
+      const nextShowOriginal = !msg.extra.glm_show_original;
+      setStoredTranslation(msg, msg.extra.glm_translation, nextShowOriginal);
+      const textToShow = nextShowOriginal
         ? msg.mes
         : msg.extra.glm_translation;
       renderMessageText(mesId, textToShow, false);
@@ -670,11 +671,7 @@ function ensureMessageControls(mesId) {
     deleteBtn.className = "glm-ft-pill-btn";
     deleteBtn.textContent = "🗑️ 번역 지우기";
     deleteBtn.addEventListener("click", () => {
-      if (msg.extra) {
-        delete msg.extra.glm_translation;
-        delete msg.extra.glm_show_original;
-        delete msg.extra.glm_source_text;
-      }
+      deleteStoredTranslation(msg);
       renderMessageText(mesId, msg.mes, false);
       ensureMessageControls(mesId);
       getContext().saveChat?.();
@@ -756,8 +753,7 @@ async function openTranslationEditor(mesId) {
   if (confirmed) {
     const updated = textarea.value.trim();
     if (updated) {
-      msg.extra.glm_translation = updated;
-      msg.extra.glm_show_original = false;
+      setStoredTranslation(msg, updated, false);
       renderMessageText(mesId, updated, false);
       ensureMessageControls(mesId);
       getContext().saveChat?.();
@@ -765,26 +761,103 @@ async function openTranslationEditor(mesId) {
   }
 }
 
-function hasValidCachedTranslation(msg) {
-  if (!msg?.extra?.glm_translation) return false;
-  if (msg.extra.glm_source_text && msg.extra.glm_source_text !== msg.mes) {
-    return false;
+function getSwipeTranslationKey(text) {
+  const s = String(text || "");
+  let h1 = 2166136261;
+  let h2 = 5381;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    h1 ^= c;
+    h1 = Math.imul(h1, 16777619);
+    h2 = ((h2 << 5) + h2) ^ c;
   }
-  return true;
+  return `k_${s.length}_${(h1 >>> 0).toString(36)}_${(h2 >>> 0).toString(36)}`;
 }
 
-function clearStaleTranslationIfNeeded(msg) {
-  if (
-    msg?.extra?.glm_translation &&
-    msg.extra?.glm_source_text &&
-    msg.extra.glm_source_text !== msg.mes
-  ) {
+function setStoredTranslation(msg, translation, showOriginal = false) {
+  if (!msg) return;
+  if (!msg.extra) msg.extra = {};
+  if (!msg.extra.glm_translations_map || typeof msg.extra.glm_translations_map !== "object") {
+    msg.extra.glm_translations_map = {};
+  }
+  const key = getSwipeTranslationKey(msg.mes);
+  msg.extra.glm_translations_map[key] = {
+    translation,
+    showOriginal: Boolean(showOriginal),
+  };
+  msg.extra.glm_translation = translation;
+  msg.extra.glm_show_original = Boolean(showOriginal);
+  msg.extra.glm_source_text = msg.mes;
+}
+
+function deleteStoredTranslation(msg) {
+  if (!msg?.extra) return;
+  const key = getSwipeTranslationKey(msg.mes);
+  if (msg.extra.glm_translations_map && typeof msg.extra.glm_translations_map === "object") {
+    delete msg.extra.glm_translations_map[key];
+  }
+  delete msg.extra.glm_translation;
+  delete msg.extra.glm_show_original;
+  delete msg.extra.glm_source_text;
+}
+
+function clearAllStoredTranslations(msg) {
+  if (!msg?.extra) return false;
+  const hadAny =
+    msg.extra.glm_translation !== undefined ||
+    msg.extra.glm_show_original !== undefined ||
+    msg.extra.glm_source_text !== undefined ||
+    (msg.extra.glm_translations_map && Object.keys(msg.extra.glm_translations_map).length > 0);
+  delete msg.extra.glm_translation;
+  delete msg.extra.glm_show_original;
+  delete msg.extra.glm_source_text;
+  delete msg.extra.glm_translations_map;
+  return hadAny;
+}
+
+/**
+ * 현재 화면에 표시 중인 스와이프(msg.mes)에 맞는 번역본을 보관함(glm_translations_map)과 동기화.
+ * 다른 스와이프의 번역은 절대 삭제하지 않고 보존함.
+ */
+function syncActiveSwipeTranslation(msg) {
+  if (!msg?.extra) return false;
+
+  // 구버전 단일 저장 데이터도 보관함으로 자동 이관
+  if (msg.extra.glm_translation && msg.extra.glm_source_text) {
+    if (!msg.extra.glm_translations_map || typeof msg.extra.glm_translations_map !== "object") {
+      msg.extra.glm_translations_map = {};
+    }
+    const oldKey = getSwipeTranslationKey(msg.extra.glm_source_text);
+    if (!msg.extra.glm_translations_map[oldKey]) {
+      msg.extra.glm_translations_map[oldKey] = {
+        translation: msg.extra.glm_translation,
+        showOriginal: Boolean(msg.extra.glm_show_original),
+      };
+    }
+  }
+
+  const curKey = getSwipeTranslationKey(msg.mes);
+  const saved = msg.extra.glm_translations_map?.[curKey];
+  if (saved?.translation) {
+    msg.extra.glm_translation = saved.translation;
+    msg.extra.glm_show_original = Boolean(saved.showOriginal);
+    msg.extra.glm_source_text = msg.mes;
+    return true;
+  }
+
+  // 현재 스와이프와 다른 원문의 번역이 활성 슬롯에 남아있다면 활성 슬롯만 비움 (보관함은 유지)
+  if (msg.extra.glm_source_text && msg.extra.glm_source_text !== msg.mes) {
     delete msg.extra.glm_translation;
     delete msg.extra.glm_show_original;
     delete msg.extra.glm_source_text;
-    return true;
+    return false;
   }
-  return false;
+
+  return Boolean(msg.extra.glm_translation);
+}
+
+function hasValidCachedTranslation(msg) {
+  return syncActiveSwipeTranslation(msg);
 }
 
 async function translateMessage(mesId, force = false) {
@@ -794,12 +867,12 @@ async function translateMessage(mesId, force = false) {
   const msg = chat[mesId];
   if (!msg || msg.is_user || !msg.mes?.trim()) return;
 
-  clearStaleTranslationIfNeeded(msg);
-
   if (!force && hasValidCachedTranslation(msg)) {
-    if (!msg.extra.glm_show_original) {
-      renderMessageText(mesId, msg.extra.glm_translation, false);
-    }
+    renderMessageText(
+      mesId,
+      msg.extra.glm_show_original ? msg.mes : msg.extra.glm_translation,
+      false
+    );
     ensureMessageControls(mesId);
     return;
   }
@@ -967,10 +1040,7 @@ async function translateMessage(mesId, force = false) {
     const normalized = normalizeBilingualOrder(rawJoined, settings);
     const translated = restoreInfoBlocks(normalized, infoBlocks);
     if (translated) {
-      if (!msg.extra) msg.extra = {};
-      msg.extra.glm_translation = translated;
-      msg.extra.glm_show_original = false;
-      msg.extra.glm_source_text = msg.mes;
+      setStoredTranslation(msg, translated, false);
       renderMessageText(mesId, translated, false);
       getContext().saveChat?.();
       if (settings.soundOnComplete) {
@@ -1058,12 +1128,14 @@ function refreshAllMessages() {
       }
       continue;
     }
-    if (clearStaleTranslationIfNeeded(msg)) {
-      ensureMessageControls(i);
-      continue;
-    }
-    if (hasValidCachedTranslation(msg) && !msg.extra?.glm_show_original) {
-      renderMessageText(i, msg.extra.glm_translation, false);
+    if (hasValidCachedTranslation(msg)) {
+      renderMessageText(
+        i,
+        msg.extra.glm_show_original ? msg.mes : msg.extra.glm_translation,
+        false
+      );
+    } else if (msg.mes) {
+      renderMessageText(i, msg.mes, false);
     }
     ensureMessageControls(i);
   }
@@ -1569,14 +1641,7 @@ function clearCurrentChatTranslations() {
   for (let i = 0; i < chat.length; i++) {
     const msg = chat[i];
     if (!msg || !msg.extra) continue;
-    if (
-      msg.extra.glm_translation !== undefined ||
-      msg.extra.glm_show_original !== undefined ||
-      msg.extra.glm_source_text !== undefined
-    ) {
-      delete msg.extra.glm_translation;
-      delete msg.extra.glm_show_original;
-      delete msg.extra.glm_source_text;
+    if (clearAllStoredTranslations(msg)) {
       clearedCount++;
       if (!msg.is_user && msg.mes) {
         renderMessageText(i, msg.mes, false);
@@ -1647,27 +1712,23 @@ jQuery(async () => {
       return;
     }
 
-    // inSTead(통제광) 등 외부 확장이 영어 원문(msg.mes)을 수정했는지 감지
-    if (
-      msg.extra?.glm_translation &&
-      msg.extra?.glm_source_text &&
-      msg.extra.glm_source_text !== msg.mes
-    ) {
-      delete msg.extra.glm_translation;
-      delete msg.extra.glm_show_original;
-      delete msg.extra.glm_source_text;
-      const settings = getSettings();
-      if (settings.enabled && settings.autoTranslate) {
-        translateMessage(mesId, true);
-        return;
-      }
+    // 스와이프 변경 또는 외부 확장이 원문(msg.mes)을 바꾼 경우: 보관함에 있으면 즉시 복원, 없으면 필요 시 새로 번역
+    if (syncActiveSwipeTranslation(msg)) {
+      renderMessageText(
+        mesId,
+        msg.extra.glm_show_original ? msg.mes : msg.extra.glm_translation,
+        false
+      );
       ensureMessageControls(mesId);
       return;
     }
 
-    if (msg.extra?.glm_translation && !msg.extra?.glm_show_original) {
-      renderMessageText(mesId, msg.extra.glm_translation, false);
+    const settings = getSettings();
+    if (settings.enabled && settings.autoTranslate && msg.mes?.trim() && !activeControllers.has(mesId)) {
+      translateMessage(mesId, false);
+      return;
     }
+    if (msg.mes) renderMessageText(mesId, msg.mes, false);
     ensureMessageControls(mesId);
   });
 
@@ -1677,18 +1738,21 @@ jQuery(async () => {
         if (activeControllers.has(mesId)) return;
         const msg = chat[mesId];
         if (!msg || msg.is_user || !msg.mes?.trim()) return;
-        if (msg.extra?.glm_source_text !== msg.mes) {
-          if (msg.extra) {
-            delete msg.extra.glm_translation;
-            delete msg.extra.glm_show_original;
-            delete msg.extra.glm_source_text;
-          }
-          const settings = getSettings();
-          if (settings.enabled && settings.autoTranslate) {
-            translateMessage(mesId, true);
-          } else {
-            ensureMessageControls(mesId);
-          }
+        if (syncActiveSwipeTranslation(msg)) {
+          renderMessageText(
+            mesId,
+            msg.extra.glm_show_original ? msg.mes : msg.extra.glm_translation,
+            false
+          );
+          ensureMessageControls(mesId);
+          return;
+        }
+        const settings = getSettings();
+        if (settings.enabled && settings.autoTranslate) {
+          translateMessage(mesId, false);
+        } else {
+          renderMessageText(mesId, msg.mes, false);
+          ensureMessageControls(mesId);
         }
       }, 60);
     });
@@ -1726,15 +1790,14 @@ jQuery(async () => {
             }
             continue;
           }
-          if (clearStaleTranslationIfNeeded(msg)) {
-            const settings = getSettings();
-            if (settings.enabled && settings.autoTranslate) {
-              translateMessage(mesId, true);
-              continue;
-            }
-          }
-          if (hasValidCachedTranslation(msg) && !msg.extra?.glm_show_original) {
-            renderMessageText(mesId, msg.extra.glm_translation, false);
+          if (hasValidCachedTranslation(msg)) {
+            renderMessageText(
+              mesId,
+              msg.extra.glm_show_original ? msg.mes : msg.extra.glm_translation,
+              false
+            );
+          } else if (msg.mes) {
+            renderMessageText(mesId, msg.mes, false);
           }
           ensureMessageControls(mesId);
         }
