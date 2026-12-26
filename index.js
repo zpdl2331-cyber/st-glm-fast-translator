@@ -357,6 +357,10 @@ function buildSystemPrompt(settings, previousContext = "") {
       rules.push(
         `CRITICAL KOREAN-JAPANESE BILINGUAL DIALOGUE MODE (DO NOT SKIP ANY SPOKEN QUOTE): Keep narration (outside quotes) in Korean only. Even though the source text is in English, for EVERY pair of quotation marks ("..."), translate the spoken dialogue into BOTH natural spoken Japanese AND natural spoken Korean, putting ${orderDesc} inside the quotes. NEVER leave original English text in dialogue, NEVER output Korean-only or Korean${openB}Korean${closeB} duplicates, and NEVER split sentence-by-sentence inside one quote. Follow this exact format: ${example}`
       );
+      rules.push(
+        "For the Japanese dialogue, NEVER use stiff textbook Japanese. Match each character's distinct voice, pronouns (e.g., 俺/僕/私, 君/お前), politeness level, sentence endings, hesitations, and roughness strictly to the scene and personality.",
+        "Keep the emotional nuance, register (반말/존댓말), and intimacy of the Korean translation fully consistent with the Japanese line without flattening or exaggerating character tone."
+      );
     } else {
       const example =
         settings.bilingualOrder === "ko_first"
