@@ -112,8 +112,8 @@
 
           <label class="glm-ft-toggle-item">
             <div class="glm-ft-toggle-text">
-              <span class="glm-ft-toggle-label">💬 대사 한영병기</span>
-              <span class="glm-ft-hint">지문은 한글만 · 대사만 한영 같이</span>
+              <span class="glm-ft-toggle-label">💬 대사 병기 (한영 / 한일)</span>
+              <span class="glm-ft-hint">지문은 한글만 · 대사만 원어/일본어 같이</span>
             </div>
             <span class="glm-ft-switch">
               <input id="glm_ft_bilingual" type="checkbox" />
@@ -122,6 +122,10 @@
           </label>
           <div id="glm_ft_bilingual_options" class="glm-ft-subbox">
             <div class="glm-ft-inline">
+              <select id="glm_ft_bilingual_lang" class="text_pole">
+                <option value="en">🇺🇸 한영병기</option>
+                <option value="ja">🇯🇵 한일병기</option>
+              </select>
               <select id="glm_ft_bilingual_order" class="text_pole">
                 <option value="en_first">영어 → 한글</option>
                 <option value="ko_first">한글 → 영어</option>
@@ -129,6 +133,7 @@
               <select id="glm_ft_bilingual_bracket" class="text_pole">
                 <option value="square">[대괄호]</option>
                 <option value="round">(소괄호)</option>
+                <option value="corner">「낫표」</option>
               </select>
             </div>
           </div>
@@ -209,15 +214,19 @@
               placeholder="예: 굳은살, 포식자, 바이스"
             />
 
-            <label for="glm_ft_custom_rule" class="glm-ft-field-label">
-              📝 추가 문체 지침 (선택)
-            </label>
-            <textarea
-              id="glm_ft_custom_rule"
-              class="text_pole textarea_compact"
-              rows="2"
-              placeholder="예: 구어체 자연스럽게, 말줄임표 남발 금지"
-            ></textarea>
+            <div class="glm-ft-rules-header">
+              <span class="glm-ft-field-label" style="margin-top: 0;">
+                📝 추가 문체 지침 (선택 · 여러 개 토글)
+              </span>
+              <button
+                id="glm_ft_add_rule_btn"
+                type="button"
+                class="menu_button glm-ft-mini-add-btn"
+              >
+                + 추가
+              </button>
+            </div>
+            <div id="glm_ft_custom_rules_list" class="glm-ft-rules-list"></div>
 
             <label class="glm-ft-toggle-item" style="margin-top: 4px;">
               <div class="glm-ft-toggle-text">

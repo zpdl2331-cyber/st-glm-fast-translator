@@ -21,6 +21,7 @@ const DEFAULT_SETTINGS = {
   stream: true,
   parallel: false,
   bilingualDialogue: false,
+  bilingualLang: "en",
   bilingualOrder: "en_first",
   bilingualBracket: "square",
   translateUserInput: false,
@@ -32,9 +33,18 @@ const DEFAULT_SETTINGS = {
   glmFilter: true,
   compressNarration: false,
   customRule: "",
+  customRules: [],
+  customRulesMigrated: false,
+  pruneHistoryOnAdopt: false,
   useCustomPrompt: false,
   customPrompt: "",
 };
+
+const DEFAULT_THINKING_TAGS = ["think", "thought", "thinking", "reasoning", "antthinking"];
+const MAX_TRANSLATION_HISTORY = 5;
+const KO_CHAR_RE = /[가-힣]/;
+const EN_CHAR_RE = /[A-Za-z]/;
+const JA_CHAR_RE = /[\u3040-\u309F\u30A0-\u30FF\u31F0-\u31FF\u4E00-\u9FFF]/;
 
 const activeControllers = new Map();
 
@@ -90,6 +100,52 @@ function updateSetting(key, value) {
   saveSettingsDebounced();
 }
 
+function getCustomRules() {
+  if (!extension_settings[MODULE_NAME]) {
+    extension_settings[MODULE_NAME] = { ...DEFAULT_SETTINGS };
+  }
+  const stored = extension_settings[MODULE_NAME];
+  if (Array.isArray(stored.customRules)) {
+    return stored.customRules;
+  }
+  if (!stored.customRulesMigrated && stored.customRule && String(stored.customRule).trim()) {
+    const migrated = [
+      {
+        id: "rule_legacy",
+        name: "기본 추가 지침",
+        content: String(stored.customRule).trim(),
+        enabled: true,
+      },
+    ];
+    stored.customRules = migrated;
+    stored.customRulesMigrated = true;
+    saveSettingsDebounced();
+    return migrated;
+  }
+  stored.customRules = [];
+  stored.customRulesMigrated = true;
+  return stored.customRules;
+}
+
+function saveCustomRules(rules) {
+  if (!extension_settings[MODULE_NAME]) {
+    extension_settings[MODULE_NAME] = { ...DEFAULT_SETTINGS };
+  }
+  extension_settings[MODULE_NAME].customRules = Array.isArray(rules) ? rules : [];
+  extension_settings[MODULE_NAME].customRulesMigrated = true;
+  saveSettingsDebounced();
+}
+
+function getBilingualBrackets(settings) {
+  if (settings?.bilingualBracket === "round") {
+    return { open: "(", close: ")", re: /\([^)\n]+\)/ };
+  }
+  if (settings?.bilingualBracket === "corner") {
+    return { open: "「", close: "」", re: /「[^」\n]+」/ };
+  }
+  return { open: "[", close: "]", re: /\[[^\]\n]+\]/ };
+}
+
 /**
  * 용어집 파싱 ("원문=번역" 또는 "원문: 번역" 형태)
  */
@@ -138,17 +194,27 @@ function escapeRegex(str) {
 }
 
 /**
- * 사용자 지정 제외 태그(ignoreTags)만 번역 전에 떼어내어 원문 그대로 보존
+ * 띵킹 태그(기본 보호) + 사용자 지정 제외 태그(ignoreTags)를 번역 전에 떼어내어 원문 그대로 보존
  */
 function extractProtectedInfoBlocks(text, settings) {
   if (!text) return { text, blocks: [] };
 
-  const customTags = (settings.ignoreTags || "")
+  const userTags = (settings.ignoreTags || "")
     .split(",")
     .map((t) => t.trim())
     .filter(Boolean);
 
-  if (customTags.length === 0) {
+  const mergedTags = [];
+  const seenLower = new Set();
+  for (const t of [...DEFAULT_THINKING_TAGS, ...userTags]) {
+    const low = t.toLowerCase();
+    if (!seenLower.has(low)) {
+      seenLower.add(low);
+      mergedTags.push(t);
+    }
+  }
+
+  if (mergedTags.length === 0) {
     return { text, blocks: [] };
   }
 
@@ -163,7 +229,7 @@ function extractProtectedInfoBlocks(text, settings) {
     });
   };
 
-  for (const tag of customTags) {
+  for (const tag of mergedTags) {
     const escaped = escapeRegex(tag);
     preserveMatch(
       new RegExp(`\\[\\[${escaped}\\]\\][\\s\\S]*?\\[\\[\\/${escaped}\\]\\]`, "gi")
@@ -223,7 +289,9 @@ function buildSystemPrompt(settings, previousContext = "") {
       "For dialogue, use natural everyday spoken Korean (구어체). NEVER use stiff/archaic translation endings like '~더군', '~보군', '~거군', '~않겠어', '~하네', '~로군' unless the character is explicitly elderly or historical.",
       "Keep speech levels (반말/존댓말) consistent within the response, and preserve Markdown formatting (*italics*, quotes, line breaks).",
       settings.bilingualDialogue
-        ? "Output ONLY the translated text with bilingual dialogue. For narration outside quotation marks, use Korean only. Never add explanations, notes, or invent new narration, actions, or dialogue that do not exist in the source text."
+        ? settings.bilingualLang === "ja"
+          ? "Output ONLY the translated text with Korean-Japanese bilingual dialogue. For narration outside quotation marks, use Korean only. Never leave English text in dialogue. Never add explanations, notes, or invent new narration, actions, or dialogue that do not exist in the source text."
+          : "Output ONLY the translated text with bilingual dialogue. For narration outside quotation marks, use Korean only. Never add explanations, notes, or invent new narration, actions, or dialogue that do not exist in the source text."
         : "Output ONLY the Korean translation. Never add explanations, notes, or English text outside dialogue. NEVER invent or insert new narration, actions, or dialogue that do not exist in the source text."
     );
 
@@ -242,8 +310,10 @@ function buildSystemPrompt(settings, previousContext = "") {
       );
     }
 
-    if (settings.customRule && settings.customRule.trim()) {
-      rules.push(`Additional style rule: ${settings.customRule.trim()}`);
+    const activeRules = getCustomRules().filter((r) => r.enabled && r.content?.trim());
+    if (activeRules.length > 0) {
+      const ruleLines = activeRules.map((r) => `- ${r.content.trim()}`).join("\n");
+      rules.push(`Additional style rules:\n${ruleLines}`);
     }
   }
 
@@ -272,20 +342,35 @@ function buildSystemPrompt(settings, previousContext = "") {
   }
 
   if (settings.bilingualDialogue) {
-    const openB = settings.bilingualBracket === "round" ? "(" : "[";
-    const closeB = settings.bilingualBracket === "round" ? ")" : "]";
-    const example =
-      settings.bilingualOrder === "ko_first"
-        ? `"너 안 못생겼어. 평범하지도 않고. ${openB}You're not ugly. You're not plain.${closeB}"`
-        : `"You're not ugly. You're not plain. ${openB}너 안 못생겼어. 평범하지도 않고.${closeB}"`;
-    const orderDesc =
-      settings.bilingualOrder === "ko_first"
-        ? `the ENTIRE Korean translation of that quote first, followed by the ENTIRE exact original English speech in ${openB}...${closeB}`
-        : `the ENTIRE exact original English speech inside that quote first, followed by its ENTIRE Korean translation in ${openB}...${closeB}`;
+    const { open: openB, close: closeB } = getBilingualBrackets(settings);
 
-    rules.push(
-      `CRITICAL BILINGUAL DIALOGUE MODE (DO NOT SKIP ANY SPOKEN QUOTE): Keep narration (outside quotes) in Korean only. For EVERY pair of quotation marks ("..."), even when multiple quotes appear in the same paragraph or a quote is long, put ${orderDesc} inside the quotes. NEVER split or interleave translations sentence-by-sentence inside one quote, and NEVER output Korean-only dialogue. Follow this exact format: ${example}`
-    );
+    if (settings.bilingualLang === "ja") {
+      const example =
+        settings.bilingualOrder === "ko_first"
+          ? `"내가 최강이니까. ${openB}俺が最強だからさ。${closeB}"`
+          : `"俺が最強だからさ。 ${openB}내가 최강이니까.${closeB}"`;
+      const orderDesc =
+        settings.bilingualOrder === "ko_first"
+          ? `the ENTIRE natural Korean translation of that quote first, followed by the ENTIRE natural spoken Japanese translation (matching the character's voice/tone) in ${openB}...${closeB}`
+          : `the ENTIRE natural spoken Japanese translation (matching the character's voice/tone) first, followed by its ENTIRE natural Korean translation in ${openB}...${closeB}`;
+
+      rules.push(
+        `CRITICAL KOREAN-JAPANESE BILINGUAL DIALOGUE MODE (DO NOT SKIP ANY SPOKEN QUOTE): Keep narration (outside quotes) in Korean only. Even though the source text is in English, for EVERY pair of quotation marks ("..."), translate the spoken dialogue into BOTH natural spoken Japanese AND natural spoken Korean, putting ${orderDesc} inside the quotes. NEVER leave original English text in dialogue, NEVER output Korean-only or Korean${openB}Korean${closeB} duplicates, and NEVER split sentence-by-sentence inside one quote. Follow this exact format: ${example}`
+      );
+    } else {
+      const example =
+        settings.bilingualOrder === "ko_first"
+          ? `"너 안 못생겼어. 평범하지도 않고. ${openB}You're not ugly. You're not plain.${closeB}"`
+          : `"You're not ugly. You're not plain. ${openB}너 안 못생겼어. 평범하지도 않고.${closeB}"`;
+      const orderDesc =
+        settings.bilingualOrder === "ko_first"
+          ? `the ENTIRE Korean translation of that quote first, followed by the ENTIRE exact original English speech in ${openB}...${closeB}`
+          : `the ENTIRE exact original English speech inside that quote first, followed by its ENTIRE Korean translation in ${openB}...${closeB}`;
+
+      rules.push(
+        `CRITICAL BILINGUAL DIALOGUE MODE (DO NOT SKIP ANY SPOKEN QUOTE): Keep narration (outside quotes) in Korean only. For EVERY pair of quotation marks ("..."), even when multiple quotes appear in the same paragraph or a quote is long, put ${orderDesc} inside the quotes. NEVER split or interleave translations sentence-by-sentence inside one quote, NEVER output Korean-only or Korean${openB}Korean${closeB} duplicates. Follow this exact format: ${example}`
+      );
+    }
   }
 
   return rules.join("\n");
@@ -358,6 +443,24 @@ function extractTextChunk(item) {
   );
 }
 
+function get402FallbackMaxTokens(err, currentMaxTokens) {
+  const parts = [err?.message, err?.cause?.message, err?.statusText, String(err || "")].filter(Boolean);
+  const msg = parts.join(" ");
+  const is402 =
+    err?.status === 402 ||
+    /\b402\b|payment required|insufficient credit|can only afford|fewer max_tokens|more credits/i.test(msg);
+  if (!is402) return null;
+
+  const affordMatch = msg.match(/can only afford\s+(\d+)|afford\s+(\d+)/i);
+  const rawAfford = affordMatch ? Number(affordMatch[1] || affordMatch[2]) : 0;
+  if (rawAfford > 0 && Number.isFinite(rawAfford)) {
+    return Math.max(256, Math.floor(rawAfford * 0.92));
+  }
+  if (currentMaxTokens > 2048) return 2048;
+  if (currentMaxTokens > 1024) return 1024;
+  return 512;
+}
+
 /**
  * 실리태번 ConnectionManagerRequestService를 통해 연결 프로필로 요청
  */
@@ -369,6 +472,8 @@ async function callConnectionProfile({
   signal,
   temperature = 0.2,
   onDelta,
+  maxTokensOverride = null,
+  _retried402 = false,
 }) {
   const context = getContext();
   const service = context.ConnectionManagerRequestService;
@@ -385,63 +490,93 @@ async function callConnectionProfile({
   ];
 
   const settings = getSettings();
-  const maxTokens = settings.bilingualDialogue
+  const baseMaxTokens = settings.bilingualDialogue
     ? Math.max(2048, Math.min(16384, userText.length * 4))
     : Math.max(1536, Math.min(12288, userText.length * 3));
+  const maxTokens = maxTokensOverride
+    ? Math.max(256, Math.min(baseMaxTokens, Math.floor(maxTokensOverride)))
+    : baseMaxTokens;
 
-  let response = await service.sendRequest(
-    profileId,
-    messages,
-    maxTokens,
-    {
-      stream: Boolean(stream),
-      signal,
-      extractData: true,
-      includePreset: false,
-      includeInstruct: false,
-    },
-    { temperature }
-  );
+  let response;
+  let fullText = "";
 
-  // 일부 실리태번 버전은 스트림 제너레이터 함수를 반환함
-  if (typeof response === "function") {
-    response = response();
-  }
+  try {
+    response = await service.sendRequest(
+      profileId,
+      messages,
+      maxTokens,
+      {
+        stream: Boolean(stream),
+        signal,
+        extractData: true,
+        includePreset: false,
+        includeInstruct: false,
+      },
+      { temperature }
+    );
 
-  // 스트리밍(AsyncIterable) 응답 처리
-  if (response && typeof response === "object" && Symbol.asyncIterator in response) {
-    let fullText = "";
-    for await (const chunk of response) {
-      if (signal?.aborted) break;
-      const piece = extractTextChunk(chunk);
-      if (!piece) continue;
-
-      if (fullText && piece.length >= fullText.length && piece.startsWith(fullText)) {
-        fullText = piece;
-      } else {
-        fullText += piece;
-      }
-      if (onDelta) onDelta(fullText);
+    // 일부 실리태번 버전은 스트림 제너레이터 함수를 반환함
+    if (typeof response === "function") {
+      response = response();
     }
 
-    if (fullText.trim()) {
+    // 스트리밍(AsyncIterable) 응답 처리
+    if (response && typeof response === "object" && Symbol.asyncIterator in response) {
+      for await (const chunk of response) {
+        if (signal?.aborted) break;
+        const piece = extractTextChunk(chunk);
+        if (!piece) continue;
+
+        if (fullText && piece.length >= fullText.length && piece.startsWith(fullText)) {
+          fullText = piece;
+        } else {
+          fullText += piece;
+        }
+        if (onDelta) onDelta(fullText);
+      }
+
+      if (fullText.trim()) {
+        return fullText;
+      }
+
+      // 스트리밍 결과가 비었으면 비스트리밍으로 1회 자동 폴백
+      if (stream && !signal?.aborted) {
+        console.warn("[GLM Fast Translator] Empty stream result, falling back to non-stream.");
+        return callConnectionProfile({
+          profileId,
+          systemPrompt,
+          userText,
+          stream: false,
+          signal,
+          temperature,
+          onDelta,
+          maxTokensOverride,
+          _retried402,
+        });
+      }
       return fullText;
     }
-
-    // 스트리밍 결과가 비었으면 비스트리밍으로 1회 자동 폴백
-    if (stream && !signal?.aborted) {
-      console.warn("[GLM Fast Translator] Empty stream result, falling back to non-stream.");
-      return callConnectionProfile({
-        profileId,
-        systemPrompt,
-        userText,
-        stream: false,
-        signal,
-        temperature,
-        onDelta,
-      });
+  } catch (err) {
+    if (!fullText.trim() && !_retried402 && !signal?.aborted) {
+      const fallbackTokens = get402FallbackMaxTokens(err, maxTokens);
+      if (fallbackTokens && fallbackTokens < maxTokens) {
+        console.warn(
+          `[GLM Fast Translator] HTTP 402 detected (maxTokens=${maxTokens}). Retrying once with ${fallbackTokens}.`
+        );
+        return callConnectionProfile({
+          profileId,
+          systemPrompt,
+          userText,
+          stream,
+          signal,
+          temperature,
+          onDelta,
+          maxTokensOverride: fallbackTokens,
+          _retried402: true,
+        });
+      }
     }
-    return fullText;
+    throw err;
   }
 
   // 비스트리밍 응답 처리
@@ -456,11 +591,36 @@ async function callConnectionProfile({
       signal,
       temperature,
       onDelta,
+      maxTokensOverride,
+      _retried402,
     });
   }
 
   if (onDelta && content) onDelta(content);
   return content;
+}
+
+function splitBracketParts(inner, openB, closeB) {
+  const trimmed = String(inner || "").trim();
+  if (!trimmed.endsWith(closeB)) return null;
+  let depth = 0;
+  let openIdx = -1;
+  for (let i = trimmed.length - 1; i >= 0; i--) {
+    const ch = trimmed[i];
+    if (ch === closeB) depth++;
+    else if (ch === openB) {
+      depth--;
+      if (depth === 0) {
+        openIdx = i;
+        break;
+      }
+    }
+  }
+  if (openIdx <= 0) return null;
+  const outerPart = trimmed.slice(0, openIdx).trim();
+  const innerPart = trimmed.slice(openIdx + 1, trimmed.length - 1).trim();
+  if (!outerPart || !innerPart) return null;
+  return { outerPart, innerPart };
 }
 
 function isMissingBilingual(sourceChunk, translatedChunk, settings) {
@@ -474,15 +634,38 @@ function isMissingBilingual(sourceChunk, translatedChunk, settings) {
   });
   if (sourceDialogues.length === 0) return false;
 
-  const bracketRe =
-    settings.bilingualBracket === "round"
-      ? /\([^)\n]+\)/
-      : /\[[^\]\n]+\]/;
+  const { open: openB, close: closeB, re: bracketRe } = getBilingualBrackets(settings);
+  const isJa = settings.bilingualLang === "ja";
+  const foreignRe = isJa ? JA_CHAR_RE : EN_CHAR_RE;
+
   const translatedQuotes = translatedChunk.match(/"([^"\n]+)"|“([^”\n]+)”/g) || [];
-  const bilingualCount = translatedQuotes.filter((q) => {
-    const inner = q.slice(1, -1);
-    return bracketRe.test(inner) && /[가-힣]/.test(inner) && /[A-Za-z]/.test(inner);
-  }).length;
+  let bilingualCount = 0;
+
+  for (const q of translatedQuotes) {
+    const qInner = q.slice(1, -1);
+    const parts = splitBracketParts(qInner, openB, closeB);
+    if (parts) {
+      const outerHasKo = KO_CHAR_RE.test(parts.outerPart);
+      const innerHasKo = KO_CHAR_RE.test(parts.innerPart);
+      const outerHasForeign = foreignRe.test(parts.outerPart);
+      const innerHasForeign = foreignRe.test(parts.innerPart);
+
+      // 한글[한글] 등 원어/일본어 없이 양쪽 모두 한글로 중복 출력된 경우 단 1개라도 즉시 재시도
+      if (outerHasKo && innerHasKo && !outerHasForeign && !innerHasForeign) {
+        return true;
+      }
+      // 한일병기 모드인데 일본어 없이 영어만 남아있는 경우(영어[한글]) 단 1개라도 즉시 재시도
+      if (isJa && !outerHasForeign && !innerHasForeign && (EN_CHAR_RE.test(parts.outerPart) || EN_CHAR_RE.test(parts.innerPart))) {
+        return true;
+      }
+    } else if (isJa && !JA_CHAR_RE.test(qInner) && EN_CHAR_RE.test(qInner)) {
+      return true;
+    }
+
+    if (bracketRe.test(qInner) && KO_CHAR_RE.test(qInner) && foreignRe.test(qInner)) {
+      bilingualCount++;
+    }
+  }
 
   if (bilingualCount === 0) return true;
   if (sourceDialogues.length >= 2 && bilingualCount < Math.ceil(sourceDialogues.length * 0.6)) {
@@ -492,53 +675,35 @@ function isMissingBilingual(sourceChunk, translatedChunk, settings) {
 }
 
 /**
- * 모델이 한영병기 순서를 반대로 출력한 경우 설정된 순서(영어>한글 / 한글>영어)로 자동 교정
+ * 모델이 한영/한일병기 순서를 반대로 출력한 경우 설정된 순서로 자동 교정
  */
 function normalizeBilingualOrder(text, settings) {
   if (!settings?.bilingualDialogue || !text) return text;
-  const openB = settings.bilingualBracket === "round" ? "(" : "[";
-  const closeB = settings.bilingualBracket === "round" ? ")" : "]";
+  const { open: openB, close: closeB } = getBilingualBrackets(settings);
+  const foreignRe = settings.bilingualLang === "ja" ? JA_CHAR_RE : EN_CHAR_RE;
 
   return text.replace(/(["“])([^"”\n]+)(["”])/g, (full, openQ, inner, closeQ) => {
-    const trimmed = inner.trim();
-    if (!trimmed.endsWith(closeB)) return full;
+    const parts = splitBracketParts(inner, openB, closeB);
+    if (!parts) return full;
 
-    let depth = 0;
-    let openIdx = -1;
-    for (let i = trimmed.length - 1; i >= 0; i--) {
-      const ch = trimmed[i];
-      if (ch === closeB) depth++;
-      else if (ch === openB) {
-        depth--;
-        if (depth === 0) {
-          openIdx = i;
-          break;
-        }
-      }
-    }
-    if (openIdx <= 0) return full;
+    const { outerPart, innerPart } = parts;
+    const outerHasKo = KO_CHAR_RE.test(outerPart);
+    const innerHasKo = KO_CHAR_RE.test(innerPart);
+    const outerHasForeign = foreignRe.test(outerPart);
+    const innerHasForeign = foreignRe.test(innerPart);
 
-    const outerPart = trimmed.slice(0, openIdx).trim();
-    const innerPart = trimmed.slice(openIdx + 1, trimmed.length - 1).trim();
-    if (!outerPart || !innerPart) return full;
-
-    const outerHasKo = /[가-힣]/.test(outerPart);
-    const outerHasEn = /[A-Za-z]/.test(outerPart);
-    const innerHasKo = /[가-힣]/.test(innerPart);
-    const innerHasEn = /[A-Za-z]/.test(innerPart);
-
-    const shouldFlipToEnFirst =
+    const shouldFlipToForeignFirst =
       settings.bilingualOrder !== "ko_first" &&
       outerHasKo &&
       !innerHasKo &&
-      innerHasEn;
+      innerHasForeign;
     const shouldFlipToKoFirst =
       settings.bilingualOrder === "ko_first" &&
       !outerHasKo &&
-      outerHasEn &&
+      outerHasForeign &&
       innerHasKo;
 
-    if (shouldFlipToEnFirst || shouldFlipToKoFirst) {
+    if (shouldFlipToForeignFirst || shouldFlipToKoFirst) {
       return `${openQ}${innerPart} ${openB}${outerPart}${closeB}${closeQ}`;
     }
     return full;
@@ -636,7 +801,9 @@ function ensureMessageControls(mesId) {
     toggleBtn.textContent = showOriginal ? "🇰🇷 번역 보기" : "🇺🇸 원문 보기";
     toggleBtn.addEventListener("click", () => {
       const nextShowOriginal = !msg.extra.glm_show_original;
-      setStoredTranslation(msg, msg.extra.glm_translation, nextShowOriginal);
+      setStoredTranslation(msg, msg.extra.glm_translation, nextShowOriginal, {
+        mode: "toggle",
+      });
       const textToShow = nextShowOriginal
         ? msg.mes
         : msg.extra.glm_translation;
@@ -647,14 +814,26 @@ function ensureMessageControls(mesId) {
     bar.appendChild(toggleBtn);
   }
 
-  const retranslateBtn = document.createElement("button");
-  retranslateBtn.type = "button";
-  retranslateBtn.className = "glm-ft-pill-btn";
-  retranslateBtn.textContent = hasTranslation ? "🔄 재번역" : "💎 번역하기";
-  retranslateBtn.addEventListener("click", () => {
-    translateMessage(mesId, true);
-  });
-  bar.appendChild(retranslateBtn);
+  const history = hasTranslation ? getSwipeHistory(msg) : [];
+  if (history.length >= 2) {
+    const drawerBtn = document.createElement("button");
+    drawerBtn.type = "button";
+    drawerBtn.className = "glm-ft-pill-btn";
+    drawerBtn.textContent = `🗂️ 보관함 (${history.length})`;
+    drawerBtn.addEventListener("click", () => {
+      openTranslationDrawerPopup(mesId);
+    });
+    bar.appendChild(drawerBtn);
+  } else {
+    const retranslateBtn = document.createElement("button");
+    retranslateBtn.type = "button";
+    retranslateBtn.className = "glm-ft-pill-btn";
+    retranslateBtn.textContent = hasTranslation ? "🔄 재번역" : "💎 번역하기";
+    retranslateBtn.addEventListener("click", () => {
+      translateMessage(mesId, true);
+    });
+    bar.appendChild(retranslateBtn);
+  }
 
   if (hasTranslation) {
     const editBtn = document.createElement("button");
@@ -753,12 +932,247 @@ async function openTranslationEditor(mesId) {
   if (confirmed) {
     const updated = textarea.value.trim();
     if (updated) {
-      setStoredTranslation(msg, updated, false);
+      setStoredTranslation(msg, updated, false, { mode: "replaceCurrent" });
       renderMessageText(mesId, updated, false);
       ensureMessageControls(mesId);
       getContext().saveChat?.();
     }
   }
+}
+
+function ensureSwipeHistory(saved, fallbackText = "") {
+  if (!saved || typeof saved !== "object") {
+    return { history: [], activeIdx: 0 };
+  }
+  let history = Array.isArray(saved.history)
+    ? saved.history
+        .filter((h) => h && typeof h.text === "string" && h.text.trim())
+        .map((h) => ({ text: h.text, ts: h.ts || Date.now() }))
+    : [];
+  const baseText = saved.translation || fallbackText;
+  if (history.length === 0 && baseText) {
+    history = [{ text: baseText, ts: Date.now() }];
+  }
+  let activeIdx = Number.isInteger(saved.activeIdx) ? saved.activeIdx : history.length - 1;
+  if (activeIdx < 0 || activeIdx >= history.length) {
+    activeIdx = Math.max(0, history.length - 1);
+  }
+  return { history, activeIdx };
+}
+
+function getSwipeHistory(msg) {
+  if (!msg?.extra) return [];
+  const key = getSwipeTranslationKey(msg.mes);
+  const saved = msg.extra.glm_translations_map?.[key];
+  const { history } = ensureSwipeHistory(saved, msg.extra.glm_translation || "");
+  return history;
+}
+
+function getSwipeActiveIdx(msg) {
+  if (!msg?.extra) return 0;
+  const key = getSwipeTranslationKey(msg.mes);
+  const saved = msg.extra.glm_translations_map?.[key];
+  const { activeIdx } = ensureSwipeHistory(saved, msg.extra.glm_translation || "");
+  return activeIdx;
+}
+
+function adoptTranslationHistory(msg, idx, pruneOthers = false) {
+  if (!msg?.extra) return null;
+  const key = getSwipeTranslationKey(msg.mes);
+  const map = msg.extra.glm_translations_map;
+  if (!map || !map[key]) return null;
+  const { history } = ensureSwipeHistory(map[key], msg.extra.glm_translation || "");
+  if (idx < 0 || idx >= history.length) return null;
+
+  const chosen = history[idx];
+  const nextHistory = pruneOthers ? [{ text: chosen.text, ts: chosen.ts || Date.now() }] : history;
+  const nextIdx = pruneOthers ? 0 : idx;
+
+  map[key] = {
+    translation: chosen.text,
+    showOriginal: false,
+    history: nextHistory,
+    activeIdx: nextIdx,
+  };
+  msg.extra.glm_translation = chosen.text;
+  msg.extra.glm_show_original = false;
+  msg.extra.glm_source_text = msg.mes;
+  return chosen.text;
+}
+
+function clearOtherTranslationHistory(msg) {
+  if (!msg?.extra) return false;
+  const key = getSwipeTranslationKey(msg.mes);
+  const map = msg.extra.glm_translations_map;
+  if (!map || !map[key]) return false;
+  const { history, activeIdx } = ensureSwipeHistory(map[key], msg.extra.glm_translation || "");
+  if (history.length <= 1) return false;
+  const current = history[activeIdx] || history[history.length - 1];
+  map[key] = {
+    translation: current.text,
+    showOriginal: Boolean(map[key].showOriginal),
+    history: [{ text: current.text, ts: current.ts || Date.now() }],
+    activeIdx: 0,
+  };
+  msg.extra.glm_translation = current.text;
+  return true;
+}
+
+async function openTranslationDrawerPopup(mesId) {
+  const msg = chat[mesId];
+  if (!msg) return;
+  const history = getSwipeHistory(msg);
+  if (history.length === 0) return;
+
+  const activeIdx = getSwipeActiveIdx(msg);
+  let viewIdx = activeIdx;
+  const settings = getSettings();
+
+  const box = document.createElement("div");
+  box.className = "glm-ft-drawer-popup";
+  box.innerHTML = `
+    <div class="glm-ft-drawer-header">
+      <div class="glm-ft-drawer-title-wrap">
+        <span>🗂️ 재번역 보관함</span>
+        <span class="glm-ft-drawer-count" id="glm_ft_drawer_count"></span>
+        <span class="glm-ft-drawer-active-badge" id="glm_ft_drawer_badge" style="display:none;">✅ 적용 중</span>
+      </div>
+      <div class="glm-ft-drawer-head-btns">
+        <button type="button" class="menu_button" id="glm_ft_drawer_retrans">🔄 새 재번역</button>
+        <button type="button" class="menu_button" id="glm_ft_drawer_clear">🧹 나머지 비우기</button>
+      </div>
+    </div>
+    <div class="glm-ft-drawer-nav" id="glm_ft_drawer_nav"></div>
+    <div class="glm-ft-drawer-viewer" id="glm_ft_drawer_viewer"></div>
+    <div class="glm-ft-drawer-footer">
+      <label class="glm-ft-drawer-prune-label">
+        <input type="checkbox" id="glm_ft_drawer_prune" />
+        <span>채택할 때 나머지 기록 정리</span>
+      </label>
+      <button type="button" class="menu_button glm-ft-drawer-adopt-btn" id="glm_ft_drawer_adopt">✅ 이 번역으로 채택</button>
+    </div>
+  `;
+
+  const countEl = box.querySelector("#glm_ft_drawer_count");
+  const badgeEl = box.querySelector("#glm_ft_drawer_badge");
+  const navEl = box.querySelector("#glm_ft_drawer_nav");
+  const viewerEl = box.querySelector("#glm_ft_drawer_viewer");
+  const pruneCb = box.querySelector("#glm_ft_drawer_prune");
+  const adoptBtn = box.querySelector("#glm_ft_drawer_adopt");
+  const retransBtn = box.querySelector("#glm_ft_drawer_retrans");
+  const clearBtn = box.querySelector("#glm_ft_drawer_clear");
+
+  pruneCb.checked = Boolean(settings.pruneHistoryOnAdopt);
+  pruneCb.addEventListener("change", () => {
+    updateSetting("pruneHistoryOnAdopt", pruneCb.checked);
+  });
+
+  const closeCurrentPopup = () => {
+    const dialog = box.closest("dialog.popup, .popup");
+    const okBtn = dialog?.querySelector?.(".popup-button-ok");
+    if (okBtn) okBtn.click();
+    else dialog?.close?.();
+  };
+
+  const renderView = () => {
+    const curHistory = getSwipeHistory(msg);
+    const curActive = getSwipeActiveIdx(msg);
+    if (viewIdx < 0) viewIdx = 0;
+    if (viewIdx >= curHistory.length) viewIdx = Math.max(0, curHistory.length - 1);
+
+    countEl.textContent = `${viewIdx + 1} / ${curHistory.length}`;
+    badgeEl.style.display = viewIdx === curActive ? "inline-block" : "none";
+
+    navEl.innerHTML = "";
+    const prevBtn = document.createElement("button");
+    prevBtn.type = "button";
+    prevBtn.className = "menu_button";
+    prevBtn.textContent = "◀";
+    prevBtn.disabled = viewIdx <= 0;
+    prevBtn.addEventListener("click", () => {
+      if (viewIdx > 0) {
+        viewIdx--;
+        renderView();
+      }
+    });
+    navEl.appendChild(prevBtn);
+
+    curHistory.forEach((_, idx) => {
+      const tabBtn = document.createElement("button");
+      tabBtn.type = "button";
+      tabBtn.className = `menu_button glm-ft-drawer-tab ${idx === viewIdx ? "active" : ""}`;
+      tabBtn.textContent = idx === curActive ? `${idx + 1}★` : `${idx + 1}`;
+      tabBtn.addEventListener("click", () => {
+        viewIdx = idx;
+        renderView();
+      });
+      navEl.appendChild(tabBtn);
+    });
+
+    const nextBtn = document.createElement("button");
+    nextBtn.type = "button";
+    nextBtn.className = "menu_button";
+    nextBtn.textContent = "▶";
+    nextBtn.disabled = viewIdx >= curHistory.length - 1;
+    nextBtn.addEventListener("click", () => {
+      if (viewIdx < curHistory.length - 1) {
+        viewIdx++;
+        renderView();
+      }
+    });
+    navEl.appendChild(nextBtn);
+
+    const item = curHistory[viewIdx];
+    viewerEl.innerHTML = messageFormatting(
+      item?.text || "",
+      msg?.name || "",
+      Boolean(msg?.is_system),
+      Boolean(msg?.is_user),
+      mesId
+    );
+    viewerEl.scrollTop = 0;
+
+    adoptBtn.textContent =
+      viewIdx === curActive && pruneCb.checked
+        ? "✅ 현재 번역 유지 + 정리"
+        : "✅ 이 번역으로 채택";
+  };
+
+  pruneCb.addEventListener("change", renderView);
+
+  retransBtn.addEventListener("click", () => {
+    closeCurrentPopup();
+    translateMessage(mesId, true);
+  });
+
+  clearBtn.addEventListener("click", () => {
+    if (clearOtherTranslationHistory(msg)) {
+      renderMessageText(mesId, msg.extra.glm_translation, false);
+      ensureMessageControls(mesId);
+      getContext().saveChat?.();
+      toastr?.info?.("현재 적용 중인 번역만 남기고 나머지 기록을 비웠어요.", "💎 베녜 번역기");
+    }
+    closeCurrentPopup();
+  });
+
+  adoptBtn.addEventListener("click", () => {
+    const chosenText = adoptTranslationHistory(msg, viewIdx, pruneCb.checked);
+    if (chosenText) {
+      renderMessageText(mesId, chosenText, false);
+      ensureMessageControls(mesId);
+      getContext().saveChat?.();
+      toastr?.success?.(`${viewIdx + 1}번 번역을 채택했어요!`, "💎 베녜 번역기");
+    }
+    closeCurrentPopup();
+  });
+
+  renderView();
+
+  await callGenericPopup(box, POPUP_TYPE.TEXT, "", {
+    wide: true,
+    allowVerticalScrolling: true,
+    okButton: "닫기",
+  });
 }
 
 function getSwipeTranslationKey(text) {
@@ -774,17 +1188,59 @@ function getSwipeTranslationKey(text) {
   return `k_${s.length}_${(h1 >>> 0).toString(36)}_${(h2 >>> 0).toString(36)}`;
 }
 
-function setStoredTranslation(msg, translation, showOriginal = false) {
+function setStoredTranslation(msg, translation, showOriginal = false, options = {}) {
   if (!msg) return;
   if (!msg.extra) msg.extra = {};
   if (!msg.extra.glm_translations_map || typeof msg.extra.glm_translations_map !== "object") {
     msg.extra.glm_translations_map = {};
   }
   const key = getSwipeTranslationKey(msg.mes);
-  msg.extra.glm_translations_map[key] = {
-    translation,
-    showOriginal: Boolean(showOriginal),
-  };
+  const prevEntry = msg.extra.glm_translations_map[key];
+  const { history, activeIdx } = ensureSwipeHistory(
+    prevEntry,
+    msg.extra.glm_source_text === msg.mes ? msg.extra.glm_translation : ""
+  );
+  const mode = options?.mode || "push";
+
+  if (mode === "toggle") {
+    msg.extra.glm_translations_map[key] = {
+      translation,
+      showOriginal: Boolean(showOriginal),
+      history,
+      activeIdx,
+    };
+  } else if (mode === "replaceCurrent") {
+    const nextHistory = history.length ? [...history] : [{ text: translation, ts: Date.now() }];
+    const targetIdx = Math.min(Math.max(0, activeIdx), nextHistory.length - 1);
+    nextHistory[targetIdx] = { text: translation, ts: Date.now() };
+    msg.extra.glm_translations_map[key] = {
+      translation,
+      showOriginal: Boolean(showOriginal),
+      history: nextHistory,
+      activeIdx: targetIdx,
+    };
+  } else {
+    const nextHistory = [...history];
+    const dupIdx = nextHistory.findIndex((h) => h.text === translation);
+    let nextActiveIdx;
+    if (dupIdx !== -1) {
+      nextHistory[dupIdx] = { text: translation, ts: Date.now() };
+      nextActiveIdx = dupIdx;
+    } else {
+      nextHistory.push({ text: translation, ts: Date.now() });
+      while (nextHistory.length > MAX_TRANSLATION_HISTORY) {
+        nextHistory.shift();
+      }
+      nextActiveIdx = nextHistory.length - 1;
+    }
+    msg.extra.glm_translations_map[key] = {
+      translation,
+      showOriginal: Boolean(showOriginal),
+      history: nextHistory,
+      activeIdx: nextActiveIdx,
+    };
+  }
+
   msg.extra.glm_translation = translation;
   msg.extra.glm_show_original = Boolean(showOriginal);
   msg.extra.glm_source_text = msg.mes;
@@ -912,6 +1368,19 @@ async function translateMessage(mesId, force = false) {
     settings
   );
   const preprocessed = preprocessGlmText(protectedText, settings);
+  if (infoBlocks.length > 0 && !preprocessed.replace(/__GLM_INFOBLOCK_\d+__/g, "").trim()) {
+    const restoredOnly = restoreInfoBlocks(preprocessed, infoBlocks);
+    setStoredTranslation(msg, restoredOnly, false);
+    renderMessageText(mesId, restoredOnly, false);
+    if (textEl) {
+      textEl.style.minHeight = "";
+      textEl.classList.remove("glm-ft-streaming-lock");
+    }
+    activeControllers.delete(mesId);
+    ensureMessageControls(mesId);
+    getContext().saveChat?.();
+    return;
+  }
   const chunks = settings.parallel ? splitIntoChunks(preprocessed, 3) : [preprocessed];
 
   let lastRenderTime = 0;
@@ -955,8 +1424,11 @@ async function translateMessage(mesId, force = false) {
     }
   };
 
+  const { open: openB, close: closeB } = getBilingualBrackets(settings);
   const BILINGUAL_RETRY_NOTE =
-    "\n[RETRY WARNING: Your previous output missed bilingual English+Korean formatting on one or more dialogue quotes. This time, you MUST include BOTH the original English speech AND Korean translation inside EVERY SINGLE dialogue quote.]";
+    settings.bilingualLang === "ja"
+      ? `\n[RETRY WARNING: Your previous output missed Korean-Japanese bilingual formatting, left English text in dialogue, or output Korean${openB}Korean${closeB}. This time, EVERY SINGLE dialogue quote MUST contain BOTH natural spoken Japanese AND natural spoken Korean in ${openB}...${closeB} (no English, no Korean-only).]`
+      : `\n[RETRY WARNING: Your previous output missed bilingual English+Korean formatting on one or more dialogue quotes (or output Korean${openB}Korean${closeB}). This time, you MUST include BOTH the original English speech AND Korean translation inside EVERY SINGLE dialogue quote.]`;
 
   try {
     const temp = force ? 0.35 : 0.2;
@@ -1553,9 +2025,23 @@ async function loadSettingsUI() {
     el.value = settings[key] || el.options[0]?.value || "";
     el.addEventListener("change", () => updateSetting(key, el.value));
   };
+  bindSelect("glm_ft_bilingual_lang", "bilingualLang");
   bindSelect("glm_ft_bilingual_order", "bilingualOrder");
   bindSelect("glm_ft_bilingual_bracket", "bilingualBracket");
   bindSelect("glm_ft_input_display", "inputDisplayMode");
+
+  const bilingualLangSelect = document.getElementById("glm_ft_bilingual_lang");
+  const bilingualOrderSelect = document.getElementById("glm_ft_bilingual_order");
+  const syncBilingualOrderLabels = () => {
+    if (!bilingualLangSelect || !bilingualOrderSelect) return;
+    const isJa = bilingualLangSelect.value === "ja";
+    const optEnFirst = bilingualOrderSelect.querySelector('option[value="en_first"]');
+    const optKoFirst = bilingualOrderSelect.querySelector('option[value="ko_first"]');
+    if (optEnFirst) optEnFirst.textContent = isJa ? "일본어 → 한글" : "영어 → 한글";
+    if (optKoFirst) optKoFirst.textContent = isJa ? "한글 → 일본어" : "한글 → 영어";
+  };
+  syncBilingualOrderLabels();
+  bilingualLangSelect?.addEventListener("change", syncBilingualOrderLabels);
 
   const inputToggle = document.getElementById("glm_ft_input_translate");
   const inputOptions = document.getElementById("glm_ft_input_options");
@@ -1593,13 +2079,148 @@ async function loadSettingsUI() {
   syncBilingualUI();
   bilingualToggle?.addEventListener("change", syncBilingualUI);
 
-  const customRuleEl = document.getElementById("glm_ft_custom_rule");
-  if (customRuleEl) {
-    customRuleEl.value = settings.customRule || "";
-    customRuleEl.addEventListener("input", () =>
-      updateSetting("customRule", customRuleEl.value.trim())
-    );
-  }
+  const rulesListEl = document.getElementById("glm_ft_custom_rules_list");
+  const addRuleBtn = document.getElementById("glm_ft_add_rule_btn");
+
+  const openRuleEditorPopup = async (existingRule = null) => {
+    const wrap = document.createElement("div");
+    wrap.style.display = "flex";
+    wrap.style.flexDirection = "column";
+    wrap.style.gap = "8px";
+    wrap.style.textAlign = "left";
+
+    const nameLabel = document.createElement("label");
+    nameLabel.className = "glm-ft-field-label";
+    nameLabel.textContent = "규칙 이름";
+    const nameInput = document.createElement("input");
+    nameInput.type = "text";
+    nameInput.className = "text_pole";
+    nameInput.placeholder = "예: 사극체, 건조체, 반말 고정";
+    nameInput.value = existingRule?.name || "";
+
+    const contentLabel = document.createElement("label");
+    contentLabel.className = "glm-ft-field-label";
+    contentLabel.textContent = "문체 지침 내용";
+    const contentInput = document.createElement("textarea");
+    contentInput.className = "text_pole";
+    contentInput.rows = 4;
+    contentInput.placeholder = "예: 차갑고 건조한 문체로, 말줄임표(...) 남발 금지";
+    contentInput.value = existingRule?.content || "";
+
+    wrap.appendChild(nameLabel);
+    wrap.appendChild(nameInput);
+    wrap.appendChild(contentLabel);
+    wrap.appendChild(contentInput);
+
+    const confirmed = await callGenericPopup(wrap, POPUP_TYPE.CONFIRM, "", {
+      wide: true,
+      okButton: "저장",
+      cancelButton: "취소",
+    });
+    if (!confirmed) return;
+
+    const name = nameInput.value.trim() || "새 문체 규칙";
+    const content = contentInput.value.trim();
+    if (!content) {
+      toastr?.warning?.("문체 지침 내용을 입력해 주세요.", "💎 베녜 번역기");
+      return;
+    }
+
+    const rules = [...getCustomRules()];
+    if (existingRule) {
+      const idx = rules.findIndex((r) => r.id === existingRule.id);
+      if (idx !== -1) {
+        rules[idx] = { ...rules[idx], name, content };
+      }
+    } else {
+      rules.push({
+        id: `rule_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        name,
+        content,
+        enabled: true,
+      });
+    }
+    saveCustomRules(rules);
+    renderCustomRulesList();
+  };
+
+  const renderCustomRulesList = () => {
+    if (!rulesListEl) return;
+    const rules = getCustomRules();
+    rulesListEl.innerHTML = "";
+
+    if (rules.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "glm-ft-rules-empty";
+      empty.textContent = "저장된 규칙이 없어요. + 추가 버튼으로 만들어 두면 켜고 끌 수 있어요!";
+      rulesListEl.appendChild(empty);
+      return;
+    }
+
+    for (const rule of rules) {
+      const item = document.createElement("div");
+      item.className = "glm-ft-rule-item";
+
+      const info = document.createElement("div");
+      info.className = "glm-ft-rule-info";
+      const nameEl = document.createElement("div");
+      nameEl.className = "glm-ft-rule-name";
+      nameEl.textContent = rule.name || "문체 규칙";
+      const prevEl = document.createElement("div");
+      prevEl.className = "glm-ft-rule-preview";
+      prevEl.textContent = rule.content || "";
+      info.appendChild(nameEl);
+      info.appendChild(prevEl);
+
+      const actions = document.createElement("div");
+      actions.className = "glm-ft-rule-actions";
+
+      const editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.className = "glm-ft-icon-btn";
+      editBtn.title = "수정";
+      editBtn.textContent = "✏️";
+      editBtn.addEventListener("click", () => openRuleEditorPopup(rule));
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "glm-ft-icon-btn";
+      delBtn.title = "삭제";
+      delBtn.textContent = "🗑️";
+      delBtn.addEventListener("click", () => {
+        const next = getCustomRules().filter((r) => r.id !== rule.id);
+        saveCustomRules(next);
+        renderCustomRulesList();
+      });
+
+      const swLabel = document.createElement("label");
+      swLabel.className = "glm-ft-switch";
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.checked = Boolean(rule.enabled);
+      cb.addEventListener("change", () => {
+        const next = getCustomRules().map((r) =>
+          r.id === rule.id ? { ...r, enabled: cb.checked } : r
+        );
+        saveCustomRules(next);
+      });
+      const slider = document.createElement("span");
+      slider.className = "glm-ft-slider";
+      swLabel.appendChild(cb);
+      swLabel.appendChild(slider);
+
+      actions.appendChild(editBtn);
+      actions.appendChild(delBtn);
+      actions.appendChild(swLabel);
+
+      item.appendChild(info);
+      item.appendChild(actions);
+      rulesListEl.appendChild(item);
+    }
+  };
+
+  renderCustomRulesList();
+  addRuleBtn?.addEventListener("click", () => openRuleEditorPopup(null));
 
   const useCustomPromptToggle = document.getElementById("glm_ft_use_custom_prompt");
   const customPromptBox = document.getElementById("glm_ft_custom_prompt_box");
