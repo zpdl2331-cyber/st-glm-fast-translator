@@ -559,3 +559,64 @@
   border-radius: 8px !important;
   font-weight: 600;
 }
+
+.glm-ft-char-lang-row {
+  margin: 4px 0 6px 0;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--SmartThemeBorderColor, rgba(128, 128, 128, 0.22));
+  background: var(--SmartThemeBlurTintColor, rgba(0, 0, 0, 0.04));
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.glm-ft-char-lang-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+
+.glm-ft-char-lang-label {
+  font-size: 0.86em;
+  font-weight: 600;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.glm-ft-char-lang-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+.glm-ft-char-lang-btn {
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--SmartThemeBorderColor, rgba(128, 128, 128, 0.3));
+  background: transparent;
+  color: inherit;
+  font-size: 0.8em;
+  font-weight: 500;
+  cursor: pointer;
+  line-height: 1.3;
+  white-space: nowrap;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.glm-ft-char-lang-btn.active {
+  background: var(--SmartThemeEmColor, #7aa2f7);
+  border-color: var(--SmartThemeEmColor, #7aa2f7);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.glm-ft-char-lang-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
