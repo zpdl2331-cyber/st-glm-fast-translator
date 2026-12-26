@@ -2492,7 +2492,7 @@ async function loadSettingsUI() {
     const nameInput = document.createElement("input");
     nameInput.type = "text";
     nameInput.className = "text_pole";
-    nameInput.placeholder = "예: 사극체, 건조체, 반말 고정";
+    nameInput.placeholder = "예: 건조체, 반말 고정";
     nameInput.value = existingRule?.name || "";
 
     const contentLabel = document.createElement("label");
