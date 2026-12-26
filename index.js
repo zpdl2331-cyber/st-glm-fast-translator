@@ -2645,7 +2645,7 @@ async function loadSettingsUI() {
     const nameInput = document.createElement("input");
     nameInput.type = "text";
     nameInput.className = "text_pole";
-    nameInput.placeholder = "예: 내 전용 1번, 사극 전용";
+    nameInput.placeholder = "대디";
     nameInput.value = existingPrompt?.name || "";
 
     const contentLabel = document.createElement("label");
@@ -2654,7 +2654,7 @@ async function loadSettingsUI() {
     const contentInput = document.createElement("textarea");
     contentInput.className = "text_pole";
     contentInput.rows = 5;
-    contentInput.placeholder = "직접 사용할 번역 프롬프트 전체를 입력해 주세요";
+    contentInput.placeholder = "아앙";
     contentInput.value = existingPrompt?.content || "";
 
     wrap.appendChild(nameLabel);
