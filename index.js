@@ -138,12 +138,33 @@ function saveCustomRules(rules) {
 
 function getBilingualBrackets(settings) {
   if (settings?.bilingualBracket === "round") {
-    return { open: "(", close: ")", re: /\([^)\n]+\)/ };
+    return {
+      quoteOpen: '"',
+      quoteClose: '"',
+      open: "(",
+      close: ")",
+      re: /\([^)\n]+\)/,
+      isCorner: false,
+    };
   }
   if (settings?.bilingualBracket === "corner") {
-    return { open: "「", close: "」", re: /「[^」\n]+」/ };
+    return {
+      quoteOpen: "「",
+      quoteClose: "」",
+      open: "[",
+      close: "]",
+      re: /\[[^\]\n]+\]/,
+      isCorner: true,
+    };
   }
-  return { open: "[", close: "]", re: /\[[^\]\n]+\]/ };
+  return {
+    quoteOpen: '"',
+    quoteClose: '"',
+    open: "[",
+    close: "]",
+    re: /\[[^\]\n]+\]/,
+    isCorner: false,
+  };
 }
 
 /**
@@ -342,37 +363,47 @@ function buildSystemPrompt(settings, previousContext = "") {
   }
 
   if (settings.bilingualDialogue) {
-    const { open: openB, close: closeB } = getBilingualBrackets(settings);
+    const { quoteOpen, quoteClose, open: openB, close: closeB } = getBilingualBrackets(settings);
 
     if (settings.bilingualLang === "ja") {
-      const example =
+      const ex1 =
         settings.bilingualOrder === "ko_first"
-          ? `"내가 최강이니까. ${openB}俺が最強だからさ。${closeB}"`
-          : `"俺が最強だからさ。 ${openB}내가 최강이니까.${closeB}"`;
+          ? `${quoteOpen}내가 최강이니까. ${openB}俺が最強だからさ。${closeB}${quoteClose}`
+          : `${quoteOpen}俺が最強だからさ。 ${openB}내가 최강이니까.${closeB}${quoteClose}`;
+      const ex2 =
+        settings.bilingualOrder === "ko_first"
+          ? `${quoteOpen}진짜로? ${openB}マジで？${closeB}${quoteClose}`
+          : `${quoteOpen}マジで？ ${openB}진짜로?${closeB}${quoteClose}`;
+      const multiExample = `${ex1} 그는 웃었다. ${ex2}`;
       const orderDesc =
         settings.bilingualOrder === "ko_first"
           ? `the ENTIRE natural Korean translation of that quote first, followed by the ENTIRE natural spoken Japanese translation (matching the character's voice/tone) in ${openB}...${closeB}`
           : `the ENTIRE natural spoken Japanese translation (matching the character's voice/tone) first, followed by its ENTIRE natural Korean translation in ${openB}...${closeB}`;
 
       rules.push(
-        `CRITICAL KOREAN-JAPANESE BILINGUAL DIALOGUE MODE (DO NOT SKIP ANY SPOKEN QUOTE): Keep narration (outside quotes) in Korean only. Even though the source text is in English, for EVERY pair of quotation marks ("..."), translate the spoken dialogue into BOTH natural spoken Japanese AND natural spoken Korean, putting ${orderDesc} inside the quotes. NEVER leave original English text in dialogue, NEVER output Korean-only or Korean${openB}Korean${closeB} duplicates, and NEVER split sentence-by-sentence inside one quote. Follow this exact format: ${example}`
+        `CRITICAL KOREAN-JAPANESE BILINGUAL DIALOGUE MODE (NEVER SKIP 2ND/3RD QUOTES): Keep narration (outside dialogue) in Korean only. Even though the source text is in English, for EVERY spoken quote in the message (including the 2nd, 3rd, and final quotes in the same paragraph), translate it into BOTH natural spoken Japanese AND natural spoken Korean, wrapped in ${quoteOpen}...${quoteClose} with ${orderDesc}. NEVER output Korean-only dialogue, NEVER leave English text in dialogue, NEVER repeat Korean twice inside one quote, and NEVER nest or leave unclosed brackets. Exact format (notice ALL quotes in a paragraph use it): ${multiExample}`
       );
       rules.push(
         "For the Japanese dialogue, NEVER use stiff textbook Japanese. Match each character's distinct voice, pronouns (e.g., 俺/僕/私, 君/お前), politeness level, sentence endings, hesitations, and roughness strictly to the scene and personality.",
         "Keep the emotional nuance, register (반말/존댓말), and intimacy of the Korean translation fully consistent with the Japanese line without flattening or exaggerating character tone."
       );
     } else {
-      const example =
+      const ex1 =
         settings.bilingualOrder === "ko_first"
-          ? `"너 안 못생겼어. 평범하지도 않고. ${openB}You're not ugly. You're not plain.${closeB}"`
-          : `"You're not ugly. You're not plain. ${openB}너 안 못생겼어. 평범하지도 않고.${closeB}"`;
+          ? `${quoteOpen}너 안 못생겼어. ${openB}You're not ugly.${closeB}${quoteClose}`
+          : `${quoteOpen}You're not ugly. ${openB}너 안 못생겼어.${closeB}${quoteClose}`;
+      const ex2 =
+        settings.bilingualOrder === "ko_first"
+          ? `${quoteOpen}평범하지도 않고. ${openB}You're not plain.${closeB}${quoteClose}`
+          : `${quoteOpen}You're not plain. ${openB}평범하지도 않고.${closeB}${quoteClose}`;
+      const multiExample = `${ex1} 그는 웃었다. ${ex2}`;
       const orderDesc =
         settings.bilingualOrder === "ko_first"
           ? `the ENTIRE Korean translation of that quote first, followed by the ENTIRE exact original English speech in ${openB}...${closeB}`
           : `the ENTIRE exact original English speech inside that quote first, followed by its ENTIRE Korean translation in ${openB}...${closeB}`;
 
       rules.push(
-        `CRITICAL BILINGUAL DIALOGUE MODE (DO NOT SKIP ANY SPOKEN QUOTE): Keep narration (outside quotes) in Korean only. For EVERY pair of quotation marks ("..."), even when multiple quotes appear in the same paragraph or a quote is long, put ${orderDesc} inside the quotes. NEVER split or interleave translations sentence-by-sentence inside one quote, NEVER output Korean-only or Korean${openB}Korean${closeB} duplicates. Follow this exact format: ${example}`
+        `CRITICAL BILINGUAL DIALOGUE MODE (NEVER SKIP 2ND/3RD QUOTES): Keep narration (outside dialogue) in Korean only. For EVERY spoken quote in the message (including the 2nd, 3rd, and final quotes in the same paragraph), wrap it in ${quoteOpen}...${quoteClose} with ${orderDesc}. NEVER split sentence-by-sentence inside one quote, NEVER output Korean-only dialogue, NEVER repeat Korean twice inside one quote, and NEVER nest or leave unclosed brackets. Exact format (notice ALL quotes in a paragraph use it): ${multiExample}`
       );
     }
   }
@@ -627,6 +658,54 @@ function splitBracketParts(inner, openB, closeB) {
   return { outerPart, innerPart };
 }
 
+function extractDialogueQuotes(text, includeCorner = false) {
+  if (!text) return [];
+  const re = includeCorner
+    ? /「([^」\n]+)」|"([^"\n]+)"|“([^”\n]+)”/g
+    : /"([^"\n]+)"|“([^”\n]+)”/g;
+  return String(text).match(re) || [];
+}
+
+function isValidBilingualInner(qInner, settings) {
+  const { open: openB, close: closeB, re: bracketRe, isCorner } = getBilingualBrackets(settings);
+  const isJa = settings.bilingualLang === "ja";
+  const foreignRe = isJa ? JA_CHAR_RE : EN_CHAR_RE;
+
+  if (isCorner && (qInner.includes("「") || qInner.includes("」"))) return false;
+  const openCount = qInner.split(openB).length - 1;
+  const closeCount = qInner.split(closeB).length - 1;
+  if (openCount !== closeCount || openCount === 0) return false;
+
+  const parts = splitBracketParts(qInner, openB, closeB);
+  if (!parts) return false;
+
+  const outerHasKo = KO_CHAR_RE.test(parts.outerPart);
+  const innerHasKo = KO_CHAR_RE.test(parts.innerPart);
+  const outerHasForeign = foreignRe.test(parts.outerPart);
+  const innerHasForeign = foreignRe.test(parts.innerPart);
+
+  // 앞뒤 한글 중복 또는 원어 누락 차단
+  if (outerHasKo && innerHasKo) return false;
+  if (isJa && !outerHasForeign && !innerHasForeign) return false;
+
+  return (
+    bracketRe.test(qInner) &&
+    ((outerHasForeign && innerHasKo && !outerHasKo) ||
+      (outerHasKo && innerHasForeign && !innerHasKo))
+  );
+}
+
+function countValidBilingualQuotes(text, settings) {
+  if (!text || !settings?.bilingualDialogue) return 0;
+  const { isCorner } = getBilingualBrackets(settings);
+  const quotes = extractDialogueQuotes(text, isCorner);
+  let count = 0;
+  for (const q of quotes) {
+    if (isValidBilingualInner(q.slice(1, -1), settings)) count++;
+  }
+  return count;
+}
+
 function isMissingBilingual(sourceChunk, translatedChunk, settings) {
   if (!settings.bilingualDialogue || !translatedChunk) return false;
   // 원문에서 실제 문장형 대사(2단어 이상 또는 12자 이상, 직선/스마트 따옴표 모두 지원)만 추출해 검사
@@ -638,15 +717,22 @@ function isMissingBilingual(sourceChunk, translatedChunk, settings) {
   });
   if (sourceDialogues.length === 0) return false;
 
-  const { open: openB, close: closeB, re: bracketRe } = getBilingualBrackets(settings);
+  const { open: openB, close: closeB, isCorner } = getBilingualBrackets(settings);
   const isJa = settings.bilingualLang === "ja";
   const foreignRe = isJa ? JA_CHAR_RE : EN_CHAR_RE;
 
-  const translatedQuotes = translatedChunk.match(/"([^"\n]+)"|“([^”\n]+)”/g) || [];
+  const translatedQuotes = extractDialogueQuotes(translatedChunk, isCorner);
   let bilingualCount = 0;
 
   for (const q of translatedQuotes) {
     const qInner = q.slice(1, -1);
+    const openCount = qInner.split(openB).length - 1;
+    const closeCount = qInner.split(closeB).length - 1;
+
+    // 괄호 짝이 맞지 않거나, 낫표 모드에서 안쪽에 「/」가 중첩된 경우 단 1개라도 즉시 재시도
+    if (openCount !== closeCount) return true;
+    if (isCorner && (qInner.includes("「") || qInner.includes("」"))) return true;
+
     const parts = splitBracketParts(qInner, openB, closeB);
     if (parts) {
       const outerHasKo = KO_CHAR_RE.test(parts.outerPart);
@@ -654,8 +740,8 @@ function isMissingBilingual(sourceChunk, translatedChunk, settings) {
       const outerHasForeign = foreignRe.test(parts.outerPart);
       const innerHasForeign = foreignRe.test(parts.innerPart);
 
-      // 한글[한글] 등 원어/일본어 없이 양쪽 모두 한글로 중복 출력된 경우 단 1개라도 즉시 재시도
-      if (outerHasKo && innerHasKo && !outerHasForeign && !innerHasForeign) {
+      // 한글[한글] 또는 한국어 「일본어 「한국어」 형태(앞뒤 한글 중복) 단 1개라도 즉시 재시도
+      if (outerHasKo && innerHasKo) {
         return true;
       }
       // 한일병기 모드인데 일본어 없이 영어만 남아있는 경우(영어[한글]) 단 1개라도 즉시 재시도
@@ -666,31 +752,41 @@ function isMissingBilingual(sourceChunk, translatedChunk, settings) {
       return true;
     }
 
-    if (bracketRe.test(qInner) && KO_CHAR_RE.test(qInner) && foreignRe.test(qInner)) {
+    if (isValidBilingualInner(qInner, settings)) {
       bilingualCount++;
     }
   }
 
   if (bilingualCount === 0) return true;
-  if (sourceDialogues.length >= 2 && bilingualCount < Math.ceil(sourceDialogues.length * 0.6)) {
+  if (sourceDialogues.length >= 2 && bilingualCount < Math.ceil(sourceDialogues.length * 0.85)) {
     return true;
   }
   return false;
 }
 
 /**
- * 모델이 한영/한일병기 순서를 반대로 출력한 경우 설정된 순서로 자동 교정
+ * 모델이 한영/한일병기 순서 또는 낫표 따옴표를 어긴 경우 설정된 형식으로 자동 교정
  */
 function normalizeBilingualOrder(text, settings) {
   if (!settings?.bilingualDialogue || !text) return text;
-  const { open: openB, close: closeB } = getBilingualBrackets(settings);
+  const { quoteOpen, quoteClose, open: openB, close: closeB, isCorner } = getBilingualBrackets(settings);
   const foreignRe = settings.bilingualLang === "ja" ? JA_CHAR_RE : EN_CHAR_RE;
 
-  return text.replace(/(["“])([^"”\n]+)(["”])/g, (full, openQ, inner, closeQ) => {
+  let working = text;
+  if (isCorner) {
+    // "「...」" 처럼 낫표 바깥에 큰따옴표가 한 번 더 씌워진 경우 정리
+    working = working.replace(/(["“])\s*(「[^」\n]+」)\s*(["”])/g, "$2");
+  }
+
+  return working.replace(/(「)([^」\n]+)(」)|(["“])([^"”\n]+)(["”])/g, (full, cO, cInner, cC, qO, qInner, qC) => {
+    const openQ = cO || qO;
+    const inner = cO ? cInner : qInner;
+    const closeQ = cC || qC;
+
     const parts = splitBracketParts(inner, openB, closeB);
     if (!parts) return full;
 
-    const { outerPart, innerPart } = parts;
+    let { outerPart, innerPart } = parts;
     const outerHasKo = KO_CHAR_RE.test(outerPart);
     const innerHasKo = KO_CHAR_RE.test(innerPart);
     const outerHasForeign = foreignRe.test(outerPart);
@@ -708,9 +804,16 @@ function normalizeBilingualOrder(text, settings) {
       innerHasKo;
 
     if (shouldFlipToForeignFirst || shouldFlipToKoFirst) {
-      return `${openQ}${innerPart} ${openB}${outerPart}${closeB}${closeQ}`;
+      const tmp = outerPart;
+      outerPart = innerPart;
+      innerPart = tmp;
     }
-    return full;
+
+    const useCornerQuote = isCorner && ((KO_CHAR_RE.test(outerPart) && foreignRe.test(innerPart)) || (foreignRe.test(outerPart) && KO_CHAR_RE.test(innerPart)));
+    const finalOpenQ = useCornerQuote ? quoteOpen : openQ;
+    const finalCloseQ = useCornerQuote ? quoteClose : closeQ;
+
+    return `${finalOpenQ}${outerPart} ${openB}${innerPart}${closeB}${finalCloseQ}`;
   });
 }
 
@@ -1428,11 +1531,11 @@ async function translateMessage(mesId, force = false) {
     }
   };
 
-  const { open: openB, close: closeB } = getBilingualBrackets(settings);
+  const { quoteOpen, quoteClose, open: openB, close: closeB } = getBilingualBrackets(settings);
   const BILINGUAL_RETRY_NOTE =
     settings.bilingualLang === "ja"
-      ? `\n[RETRY WARNING: Your previous output missed Korean-Japanese bilingual formatting, left English text in dialogue, or output Korean${openB}Korean${closeB}. This time, EVERY SINGLE dialogue quote MUST contain BOTH natural spoken Japanese AND natural spoken Korean in ${openB}...${closeB} (no English, no Korean-only).]`
-      : `\n[RETRY WARNING: Your previous output missed bilingual English+Korean formatting on one or more dialogue quotes (or output Korean${openB}Korean${closeB}). This time, you MUST include BOTH the original English speech AND Korean translation inside EVERY SINGLE dialogue quote.]`;
+      ? `\n[RETRY WARNING: Your previous output skipped 2nd/3rd quotes in a paragraph, repeated Korean twice, left unclosed brackets, or left English in dialogue. This time, EVERY SINGLE spoken quote (including the 2nd and 3rd quotes in each paragraph) MUST be ${quoteOpen}Japanese ${openB}Korean${closeB}${quoteClose} (or reverse if configured), with NO duplicate Korean and NO unclosed brackets.]`
+      : `\n[RETRY WARNING: Your previous output skipped 2nd/3rd quotes in a paragraph, repeated Korean twice, or left unclosed brackets. This time, EVERY SINGLE spoken quote (including the 2nd and 3rd quotes in each paragraph) MUST be ${quoteOpen}English ${openB}Korean${closeB}${quoteClose} (or reverse if configured), with NO duplicate Korean and NO unclosed brackets.]`;
 
   try {
     const temp = force ? 0.35 : 0.2;
@@ -1461,7 +1564,12 @@ async function translateMessage(mesId, force = false) {
           signal: controller.signal,
           temperature: retryTemp,
         });
-        if (retried && !isMissingBilingual(chunks[0], retried, settings)) {
+        if (
+          retried &&
+          (!isMissingBilingual(chunks[0], retried, settings) ||
+            countValidBilingualQuotes(retried, settings) >
+              countValidBilingualQuotes(finalText, settings))
+        ) {
           results[0] = retried;
         } else {
           results[0] = finalText;
@@ -1498,7 +1606,12 @@ async function translateMessage(mesId, force = false) {
               signal: controller.signal,
               temperature: retryTemp,
             });
-            if (retried && !isMissingBilingual(chunk, retried, settings)) {
+            if (
+              retried &&
+              (!isMissingBilingual(chunk, retried, settings) ||
+                countValidBilingualQuotes(retried, settings) >
+                  countValidBilingualQuotes(doneText, settings))
+            ) {
               doneText = retried;
             }
           }
