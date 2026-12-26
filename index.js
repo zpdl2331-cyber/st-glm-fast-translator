@@ -1047,9 +1047,9 @@ async function openTranslationDrawerPopup(mesId) {
     <div class="glm-ft-drawer-footer">
       <label class="glm-ft-drawer-prune-label">
         <input type="checkbox" id="glm_ft_drawer_prune" />
-        <span>채택할 때 나머지 기록 정리</span>
+        <span>채택 시 나머지 정리</span>
       </label>
-      <button type="button" class="menu_button glm-ft-drawer-adopt-btn" id="glm_ft_drawer_adopt">✅ 이 번역으로 채택</button>
+      <button type="button" class="menu_button glm-ft-drawer-adopt-btn" id="glm_ft_drawer_adopt">✅ 채택</button>
     </div>
   `;
 
@@ -1134,8 +1134,8 @@ async function openTranslationDrawerPopup(mesId) {
 
     adoptBtn.textContent =
       viewIdx === curActive && pruneCb.checked
-        ? "✅ 현재 번역 유지 + 정리"
-        : "✅ 이 번역으로 채택";
+        ? "✅ 유지·정리"
+        : "✅ 채택";
   };
 
   pruneCb.addEventListener("change", renderView);
